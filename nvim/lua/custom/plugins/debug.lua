@@ -227,6 +227,9 @@ return {
       local dap_env = {}
 
       local function get_dap_env()
+        if vim.tbl_isempty(dap_env) then
+          return vim.empty_dict()
+        end
         return vim.deepcopy(dap_env)
       end
 
