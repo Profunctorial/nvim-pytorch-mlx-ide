@@ -116,6 +116,7 @@ Type trigger in Insert mode and press `<CR>` or `<Tab>`:
 | Mode | Keymap | Action |
 |---|---|---|
 | `n` | `\` / `<leader>e` / `<C-\>` / `<leader>tt` | File Explorer (`neo-tree`) / Bottom Terminal / Floating Terminal |
+| `n` | `<leader>cs` / `<leader>cl` / `gO` / `gW` / `<leader>;` | Document Outline (`trouble`) / LSP Panel / Fuzzy File Symbols / Workspace Symbols / Breadcrumbs (`dropbar`) |
 | `n` | `<leader>sf` / `<leader>sg` / `<leader>sw` / `<leader><leader>` | Find Files / Live Grep / Grep Word / Open Buffers |
 | `n` | `<leader>sR` / `<leader>sW` | Workspace Search & Replace (`grug-far`) |
 | `n` | `<leader>xx` / `<leader>xX` / `<leader>xQ` | Workspace Diagnostics / Buffer Diagnostics / Quickfix (`trouble`) |
