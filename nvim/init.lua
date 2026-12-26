@@ -1,12 +1,17 @@
 --[[
-  Neovim IDE Configuration for C++ & CUDA (AI Inference Engineering)
-  Architecture inspired by TJ DeVries' kickstart.nvim:
-  - Core options, keymaps, autocommands, and foundational plugins live here.
+  Neovim IDE Configuration for PyTorch, MLX & Apple Silicon AI Inference Engineering
+  Forked from Profunctorial/nvim-cpp-cuda-ide (inspired by TJ DeVries' kickstart.nvim).
+
+  - Core options, keymaps, filetypes, errorformat, Telescope, Treesitter, Which-Key live here.
   - Domain-specific IDE modules live in lua/custom/plugins/:
-      * ide.lua      : File explorer (neo-tree), diagnostics panel (trouble), sticky context, terminal, task runner
-      * lsp.lua      : clangd (C++/CUDA), clangd_extensions, neocmakelsp, blink.cmp, conform, cmake-tools
-      * debug.lua    : nvim-dap + dap-ui + virtual-text with cuda-gdb (cpptools), codelldb, native gdb DAP, lldb-dap + CUDA-GDB helpers
-      * analysis.lua : cppcheck (nvim-lint), clang-tidy, clang static analyzer, IWYU, NVCC PTXAS resource/spill inspector, PTX/SASS viewer, compute-sanitizer suite
+      * ide.lua      : File explorer (neo-tree), tabs (bufferline), statusline w/ venv (lualine),
+                       breadcrumbs (dropbar), trouble, overseer, grug-far, diffview, neogit, flash, ufo
+      * lsp.lua      : basedpyright, ruff, venv-selector, clangd (Metal/C++/ObjC++), taplo, blink.cmp, conform
+      * repl.lua     : iron.nvim interactive Python/IPython REPL with `# %%` cell execution
+      * debug.lua    : nvim-dap + dap-ui + virtual-text + dap-python (debugpy) + codelldb + Metal/MPS env helpers
+      * test.lua     : neotest + neotest-python (pytest) + neotest-gtest
+      * analysis.lua : live `xcrun metal` linting, Metal AIR LLVM IR viewer w/ line sync, metallib objdump,
+                       MLX kernel runner, Metal shader validation, Xcode GPU capture (.gputrace), ARM64 ASM, profilers
 --]]
 
 -- Set <space> as the leader key (must happen before plugins are loaded)
@@ -16,14 +21,21 @@ vim.g.maplocalleader = ' '
 -- Set to true if you use a Nerd Font in your terminal
 vim.g.have_nerd_font = true
 
--- [[ Filetype detection for CUDA & PTX ]]
+-- [[ Filetype detection for Metal Shading Language, AIR LLVM IR, MLX & CUDA ]]
 vim.filetype.add {
   extension = {
+    metal = 'metal',
+    air = 'llvm',
+    ll = 'llvm',
     cu = 'cuda',
     cuh = 'cuda',
     ptx = 'asm',
   },
 }
+
+-- Use Treesitter's battle-tested C++ parser for .metal buffers (gives full highlights,
+-- folding, and af/if/ac/ic/aa/ia textobjects with zero custom grammar compilation issues)
+pcall(vim.treesitter.language.register, 'cpp', 'metal')
 
 -- [[ Setting options ]]
 vim.o.number = true
@@ -31,9 +43,7 @@ vim.o.relativenumber = true
 vim.o.mouse = 'a'
 vim.o.showmode = false
 
--- Sync clipboard between OS and Neovim (scheduled for fast startup)
--- Automatically uses Neovim 0.11 native OSC 52 over SSH so yanking on remote GPU clusters
--- (H100/B200 boxes) copies directly to your local machine clipboard without X11 forwarding.
+-- Sync clipboard between OS and Neovim (macOS pbcopy/pbpaste locally, OSC 52 over SSH)
 vim.schedule(function()
   if (vim.env.SSH_TTY or vim.env.SSH_CONNECTION) and not vim.env.DISPLAY and not vim.env.WAYLAND_DISPLAY then
     local ok, osc52 = pcall(require, 'vim.ui.clipboard.osc52')
@@ -80,10 +90,15 @@ vim.o.foldlevel = 99
 vim.o.foldlevelstart = 99
 vim.o.foldenable = true
 
--- Parse NVCC errors (file.cu(42): error: ...) alongside GCC/Clang/Make in :make & Overseer
-vim.o.errorformat = '%f(%l): %t%*[^:]: %m,%f(%l): catastrophic %trror: %m,' .. vim.o.errorformat
+-- Parse Python tracebacks, Apple `xcrun metal` / Clang diagnostics, and NVCC errors in Quickfix & Overseer
+vim.o.errorformat = table.concat({
+  '%*\\sFile "%f"\\, line %l\\, %m',
+  '%f:%l:%c: %t%*[^:]: %m',
+  '%f(%l): %t%*[^:]: %m',
+  vim.o.errorformat,
+}, ',')
 
--- C++/CUDA sensible default indentation (guess-indent adapts to existing files)
+-- 4-space indentation default (Python PEP 8, Metal, C++)
 vim.o.expandtab = true
 vim.o.shiftwidth = 4
 vim.o.tabstop = 4
@@ -120,12 +135,24 @@ vim.api.nvim_create_autocmd('TextYankPost', {
   end,
 })
 
--- Ensure proper commentstring and 4-space indentation for C/C++/CUDA buffers
+-- Language-specific commentstring & indentation for Metal, C/C++/ObjC++, and Python
 vim.api.nvim_create_autocmd('FileType', {
-  pattern = { 'c', 'cpp', 'cuda' },
-  group = vim.api.nvim_create_augroup('cpp-cuda-settings', { clear = true }),
+  pattern = { 'metal', 'c', 'cpp', 'objc', 'objcpp', 'cuda' },
+  group = vim.api.nvim_create_augroup('metal-cpp-settings', { clear = true }),
   callback = function()
     vim.bo.commentstring = '// %s'
+    vim.bo.expandtab = true
+    vim.bo.shiftwidth = 4
+    vim.bo.tabstop = 4
+    vim.bo.softtabstop = 4
+  end,
+})
+
+vim.api.nvim_create_autocmd('FileType', {
+  pattern = { 'python' },
+  group = vim.api.nvim_create_augroup('python-ml-settings', { clear = true }),
+  callback = function()
+    vim.bo.commentstring = '# %s'
     vim.bo.expandtab = true
     vim.bo.shiftwidth = 4
     vim.bo.tabstop = 4
@@ -201,16 +228,18 @@ require('lazy').setup({
         mappings = vim.g.have_nerd_font,
       },
       spec = {
-        { '<leader>a', group = '[A]nalysis & CUDA Tools' },
-        { '<leader>b', group = '[B]uild / CMake / Buffers' },
-        { '<leader>c', group = '[C]ode / C++ / CUDA' },
-        { '<leader>d', group = '[D]ebug (CUDA-GDB / LLDB / GDB)' },
+        { '<leader>a', group = '[A]nalysis / Metal / MLX / Profiling' },
+        { '<leader>b', group = '[B]uild / Run / Buffers' },
+        { '<leader>c', group = '[C]ode / Python / Metal / C++' },
+        { '<leader>d', group = '[D]ebug (debugpy / codelldb)' },
         { '<leader>g', group = '[G]it / Diffview' },
         { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
-        { '<leader>n', group = '[N]eotest / Unit Tests' },
+        { '<leader>n', group = '[N]eotest (pytest / GTest)' },
         { '<leader>q', group = '[Q]uit / Session' },
+        { '<leader>r', group = '[R]EPL / Cells (# %%)' },
         { '<leader>s', group = '[S]earch & Replace' },
         { '<leader>t', group = '[T]oggle' },
+        { '<leader>v', group = '[V]irtualEnv (uv / venv / conda)' },
         { '<leader>x', group = 'Diagnostics / Trouble' },
       },
     },
@@ -242,13 +271,25 @@ require('lazy').setup({
         defaults = {
           file_ignore_patterns = {
             '^%.git/',
+            '^%.venv/',
+            '^venv/',
+            '^__pycache__/',
+            '^%.pytest_cache/',
+            '^%.ruff_cache/',
+            '^%.mypy_cache/',
             '^build/',
             '^%.cache/',
             '%.o$',
             '%.a$',
             '%.so$',
-            '%.cubin$',
-            '%.fatbin$',
+            '%.dylib$',
+            '%.air$',
+            '%.metallib$',
+            '%.gputrace/',
+            '%.safetensors$',
+            '%.gguf$',
+            '%.pt$',
+            '%.pth$',
           },
           mappings = {
             i = {
@@ -318,8 +359,7 @@ require('lazy').setup({
     },
   },
 
-  -- Colorscheme: Custom NVIDIA C++/CUDA theme (colors/nvidia.lua)
-  -- TokyoNight remains installed if you ever want to switch via :colorscheme tokyonight-night
+  -- Alternative theme (default is colors/silicon.lua; colors/nvidia.lua is also bundled)
   {
     'folke/tokyonight.nvim',
     lazy = true,
@@ -360,7 +400,7 @@ require('lazy').setup({
     end,
   },
 
-  -- Treesitter: syntax highlighting, indentation & structural parsing for C++ / CUDA / CMake
+  -- Treesitter: syntax highlighting, inline Metal-in-Python injections, indentation & textobjects
   {
     'nvim-treesitter/nvim-treesitter',
     branch = 'master',
@@ -378,13 +418,16 @@ require('lazy').setup({
         'cuda',
         'diff',
         'json',
+        'llvm',
         'lua',
         'luadoc',
         'make',
         'markdown',
         'markdown_inline',
+        'objc',
         'python',
         'query',
+        'toml',
         'vim',
         'vimdoc',
         'yaml',
@@ -475,5 +518,5 @@ require('lazy').setup({
   },
 })
 
--- Activate custom NVIDIA C++/CUDA colorscheme
-vim.cmd.colorscheme 'nvidia'
+-- Activate Apple Silicon / PyTorch / MLX colorscheme (:colorscheme nvidia also available)
+vim.cmd.colorscheme 'silicon'

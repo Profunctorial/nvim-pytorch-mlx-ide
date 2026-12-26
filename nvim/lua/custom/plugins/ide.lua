@@ -1,17 +1,15 @@
--- Core VS Code-like IDE ergonomics:
+-- Core VS Code-like IDE ergonomics tailored for PyTorch, MLX & Apple Silicon Inference:
 --   * File Explorer (neo-tree)
 --   * Buffer Tabs Bar (bufferline)
---   * Rich IDE Statusline with live Build / DAP / LSP / Git status (lualine)
+--   * Rich IDE Statusline with active Python .venv / Overseer / DAP / LSP / Git status (lualine)
 --   * Interactive Breadcrumbs Winbar (dropbar)
 --   * Unified Diagnostics / References / Symbols / Quickfix Panel (trouble)
---   * Sticky Function / CUDA Kernel Context (treesitter-context)
+--   * Sticky Function / Class / Kernel Context (treesitter-context)
 --   * Integrated Terminal (toggleterm)
---   * VS Code-style Build & Task Runner: Makefile, .vscode/tasks.json, CMake, shell (overseer)
+--   * Build & Run Task Runner: Python/uv, pytest, Makefile, CMake, .vscode/tasks.json (overseer)
 --   * Project-Wide Search & Replace (grug-far)
---   * Source Control Multi-File Diff & File History (diffview)
---   * Smart LSP / Treesitter Code Folding with Peek (nvim-ufo)
---   * Vertical Indent & Scope Guides (indent-blankline)
---   * Workspace Session Auto-Save & Restore (persistence)
+--   * Source Control Multi-File Diff, File History, Neogit & Inline Merge Conflicts
+--   * Smart Code Folding (nvim-ufo), Indent Guides (ibl), Flash Jump, Neogen Docstrings, Sessions
 
 return {
   -- File Explorer (VS Code sidebar)
@@ -36,6 +34,7 @@ return {
           visible = false,
           hide_dotfiles = false,
           hide_gitignored = false,
+          hide_by_name = { '__pycache__', '.pytest_cache', '.ruff_cache', '.mypy_cache' },
         },
         window = {
           mappings = {
@@ -107,37 +106,37 @@ return {
     },
   },
 
-  -- Rich VS Code-style Bottom Status Bar (Git, Diagnostics, Overseer Build Status, DAP, LSP)
+  -- Rich VS Code-style Bottom Status Bar (Git, Diagnostics, Python Venv, Overseer, DAP, LSP)
   {
     'nvim-lualine/lualine.nvim',
     event = 'VeryLazy',
     dependencies = { 'nvim-tree/nvim-web-devicons' },
     opts = function()
-      local nvidia_lualine = {
+      local silicon_lualine = {
         normal = {
-          a = { bg = '#76B900', fg = '#0A0C0D', gui = 'bold' },
-          b = { bg = '#1B2023', fg = '#E6EDF3' },
-          c = { bg = '#15181A', fg = '#B0BAC4' },
+          a = { bg = '#38BDF8', fg = '#0A0C0D', gui = 'bold' },
+          b = { bg = '#1B2026', fg = '#E6EDF3' },
+          c = { bg = '#15181B', fg = '#B0BAC4' },
         },
         insert = {
-          a = { bg = '#6CB6FF', fg = '#0A0C0D', gui = 'bold' },
-          b = { bg = '#1B2023', fg = '#E6EDF3' },
-          c = { bg = '#15181A', fg = '#B0BAC4' },
+          a = { bg = '#34D399', fg = '#0A0C0D', gui = 'bold' },
+          b = { bg = '#1B2026', fg = '#E6EDF3' },
+          c = { bg = '#15181B', fg = '#B0BAC4' },
         },
         visual = {
-          a = { bg = '#E5C07B', fg = '#0A0C0D', gui = 'bold' },
-          b = { bg = '#1B2023', fg = '#E6EDF3' },
-          c = { bg = '#15181A', fg = '#B0BAC4' },
+          a = { bg = '#F97316', fg = '#0A0C0D', gui = 'bold' },
+          b = { bg = '#1B2026', fg = '#E6EDF3' },
+          c = { bg = '#15181B', fg = '#B0BAC4' },
         },
         replace = {
           a = { bg = '#F85149', fg = '#E6EDF3', gui = 'bold' },
-          b = { bg = '#1B2023', fg = '#E6EDF3' },
-          c = { bg = '#15181A', fg = '#B0BAC4' },
+          b = { bg = '#1B2026', fg = '#E6EDF3' },
+          c = { bg = '#15181B', fg = '#B0BAC4' },
         },
         command = {
-          a = { bg = '#4FD1C5', fg = '#0A0C0D', gui = 'bold' },
-          b = { bg = '#1B2023', fg = '#E6EDF3' },
-          c = { bg = '#15181A', fg = '#B0BAC4' },
+          a = { bg = '#C594F9', fg = '#0A0C0D', gui = 'bold' },
+          b = { bg = '#1B2026', fg = '#E6EDF3' },
+          c = { bg = '#15181B', fg = '#B0BAC4' },
         },
         inactive = {
           a = { bg = '#0A0C0D', fg = '#7D8792' },
@@ -158,6 +157,21 @@ return {
         return ' ' .. table.concat(names, ',')
       end
 
+      local function venv_status()
+        if vim.bo.filetype ~= 'python' then
+          return ''
+        end
+        local ok, env = pcall(require, 'custom.env')
+        if not ok then
+          return ''
+        end
+        local label = env.get_venv_label()
+        if label == '' then
+          return ''
+        end
+        return ' ' .. label
+      end
+
       local function dap_status()
         local ok, dap = pcall(require, 'dap')
         if not ok then
@@ -172,7 +186,7 @@ return {
 
       return {
         options = {
-          theme = nvidia_lualine,
+          theme = silicon_lualine,
           globalstatus = true,
           component_separators = { left = '│', right = '│' },
           section_separators = { left = '', right = '' },
@@ -185,9 +199,10 @@ return {
             { 'filename', path = 1, symbols = { modified = ' ●', readonly = ' ' } },
           },
           lualine_x = {
-            { dap_status, color = { fg = '#A9F030', gui = 'bold' } },
+            { dap_status, color = { fg = '#F97316', gui = 'bold' } },
             'overseer',
-            { lsp_clients, color = { fg = '#4FD1C5' } },
+            { venv_status, color = { fg = '#34D399', gui = 'bold' } },
+            { lsp_clients, color = { fg = '#38BDF8' } },
             'filetype',
           },
           lualine_y = { 'progress' },
@@ -197,7 +212,7 @@ return {
     end,
   },
 
-  -- VS Code-style Interactive Breadcrumbs Winbar (src > kernels.cu > scale_kernel)
+  -- VS Code-style Interactive Breadcrumbs Winbar
   {
     'Bekaboo/dropbar.nvim',
     event = 'VeryLazy',
@@ -259,7 +274,7 @@ return {
     },
   },
 
-  -- Sticky function / kernel / class / namespace header at top of screen
+  -- Sticky function / class / kernel header at top of screen
   {
     'nvim-treesitter/nvim-treesitter-context',
     event = 'VeryLazy',
@@ -279,7 +294,7 @@ return {
     },
   },
 
-  -- Integrated terminal (floating or bottom split) for builds, profilers & cuda-gdb CLI
+  -- Integrated terminal (floating or bottom split)
   {
     'akinsho/toggleterm.nvim',
     version = '*',
@@ -304,8 +319,7 @@ return {
     },
   },
 
-  -- VS Code-style Integrated Build & Task Runner (Makefile, .vscode/tasks.json, CMake, shell)
-  -- Parses GCC, Clang & NVCC compiler errors into Quickfix & Diagnostics automatically.
+  -- VS Code-style Integrated Build & Task Runner (Python/uv, Metal, Makefile, CMake, .vscode/tasks.json)
   {
     'stevearc/overseer.nvim',
     cmd = {
@@ -317,6 +331,7 @@ return {
       'OverseerTaskAction',
       'MakeBuild',
       'SmartBuild',
+      'RunPythonFile',
       'OverseerRestartLast',
       'OverseerWatchLast',
     },
@@ -345,6 +360,7 @@ return {
     },
     config = function(_, opts)
       local overseer = require 'overseer'
+      local env = require 'custom.env'
       overseer.setup(opts)
 
       local function find_makefile_dir()
@@ -373,13 +389,45 @@ return {
         return task
       end
 
-      -- :MakeBuild [target] -> Run make inside Overseer (no external terminal needed!)
+      local function run_python_task(extra_args)
+        local file = vim.fn.expand '%:p'
+        if file == '' then
+          vim.notify('No file to run', vim.log.levels.WARN)
+          return
+        end
+        local cmd = env.python_cmd_prefix(vim.fs.dirname(file))
+        table.insert(cmd, file)
+        if extra_args and extra_args ~= '' then
+          vim.list_extend(cmd, vim.split(extra_args, '%s+', { trimempty = true }))
+        end
+        local task = overseer.new_task {
+          name = 'python ' .. vim.fn.fnamemodify(file, ':t'),
+          cmd = cmd,
+          cwd = vim.fn.getcwd(),
+        }
+        task:start()
+        overseer.open { enter = false }
+        return task
+      end
+
+      vim.api.nvim_create_user_command('RunPythonFile', function(cmd_opts)
+        run_python_task(cmd_opts.args)
+      end, { nargs = '*', desc = 'Run current Python/PyTorch/MLX file via active .venv or uv' })
+
       vim.api.nvim_create_user_command('MakeBuild', function(cmd_opts)
         run_make_task(cmd_opts.args)
       end, { nargs = '*', desc = 'Build with make inside Neovim (Overseer + Quickfix)' })
 
-      -- :SmartBuild -> Runs make if Makefile exists, else CMakeBuild if CMakeLists.txt exists, else OverseerRun
+      -- :SmartBuild -> MetalCheck on .metal, Python run on .py, else Make/CMake/Overseer
       vim.api.nvim_create_user_command('SmartBuild', function()
+        local ft = vim.bo.filetype
+        if ft == 'metal' then
+          vim.cmd 'MetalCheck'
+          return
+        elseif ft == 'python' then
+          run_python_task ''
+          return
+        end
         local file = vim.api.nvim_buf_get_name(0)
         local start_dir = (file ~= '' and vim.fs.dirname(file)) or vim.fn.getcwd()
         local has_cmake = vim.fs.find('CMakeLists.txt', { upward = true, type = 'file', path = start_dir })[1]
@@ -393,9 +441,8 @@ return {
         else
           vim.cmd 'OverseerRun'
         end
-      end, { desc = 'Smart IDE Build (auto-detects Makefile vs CMake)' })
+      end, { desc = 'Smart IDE Build/Run (MetalCheck / Python / Makefile / CMake)' })
 
-      -- :OverseerRestartLast -> Re-run the most recent build/task with one keystroke
       vim.api.nvim_create_user_command('OverseerRestartLast', function()
         local tasks = overseer.list_tasks { recent_first = true }
         if vim.tbl_isempty(tasks) then
@@ -404,21 +451,21 @@ return {
         else
           overseer.run_action(tasks[1], 'restart')
         end
-      end, { desc = 'Restart most recent Overseer build task' })
+      end, { desc = 'Restart most recent Overseer build/run task' })
 
-      -- :OverseerWatchLast -> Toggle auto-rebuild on save for the most recent task
       vim.api.nvim_create_user_command('OverseerWatchLast', function()
         local tasks = overseer.list_tasks { recent_first = true }
         if vim.tbl_isempty(tasks) then
-          vim.notify('Run a build task first (<leader>bm or <leader>bR) before watching', vim.log.levels.WARN)
+          vim.notify('Run a build/run task first (<F7> or <leader>bm) before watching', vim.log.levels.WARN)
         else
           overseer.run_action(tasks[1], 'watch')
-          vim.notify('Watching & auto-rebuilding on save: ' .. tasks[1].name, vim.log.levels.INFO)
+          vim.notify('Watching & auto-re-running on save: ' .. tasks[1].name, vim.log.levels.INFO)
         end
-      end, { desc = 'Watch & auto-rebuild most recent Overseer task on save' })
+      end, { desc = 'Watch & auto-re-run most recent Overseer task on save' })
     end,
     keys = {
-      { '<F7>', '<cmd>SmartBuild<cr>', desc = 'Build: Smart Project Build (Make / CMake)' },
+      { '<F7>', '<cmd>SmartBuild<cr>', desc = 'Build/Run: Smart Action (Metal / Python / Make / CMake)' },
+      { '<leader>bP', '<cmd>RunPythonFile<cr>', desc = '[B]uild/Run: Run Current [P]ython File' },
       { '<leader>bm', '<cmd>MakeBuild<cr>', desc = '[B]uild: Run [M]ake (Overseer + Quickfix)' },
       { '<leader>bM', '<cmd>OverseerRun<cr>', desc = '[B]uild: Pick [M]ake Target / Task' },
       { '<leader>bR', '<cmd>OverseerRun<cr>', desc = '[B]uild: [R]un Task (Makefile / tasks.json)' },
@@ -467,7 +514,7 @@ return {
     },
   },
 
-  -- VS Code-style Source Control Multi-File Diff & File History
+  -- Source Control Multi-File Diff & File History
   {
     'sindrets/diffview.nvim',
     cmd = { 'DiffviewOpen', 'DiffviewClose', 'DiffviewToggleFiles', 'DiffviewFocusFiles', 'DiffviewFileHistory' },
@@ -483,7 +530,7 @@ return {
     },
   },
 
-  -- VS Code-style Inline Merge Conflict Resolution (co=ours, ct=theirs, cb=both, c0=none, ]x/[x=next/prev)
+  -- Inline Merge Conflict Resolution (co=ours, ct=theirs, cb=both, c0=none, ]x/[x=next/prev)
   {
     'akinsho/git-conflict.nvim',
     version = '*',
@@ -499,7 +546,7 @@ return {
     },
   },
 
-  -- Interactive Full Git UI (Magit-style staging, commits, branches, rebasing, cherry-pick, stash)
+  -- Interactive Full Git UI (Neogit)
   {
     'NeogitOrg/neogit',
     cmd = 'Neogit',
@@ -534,7 +581,7 @@ return {
     },
   },
 
-  -- One-keystroke Doxygen / Docstring generator (/** @brief ... @param ... @return ... */)
+  -- One-keystroke Docstring generator (Google-style for Python, Doxygen for C++/Metal)
   {
     'danymat/neogen',
     cmd = 'Neogen',
@@ -542,17 +589,19 @@ return {
     opts = {
       snippet_engine = 'luasnip',
       languages = {
+        python = { template = { annotation_convention = 'google_docstrings' } },
         c = { template = { annotation_convention = 'doxygen' } },
         cpp = { template = { annotation_convention = 'doxygen' } },
+        metal = { template = { annotation_convention = 'doxygen' } },
         cuda = { template = { annotation_convention = 'doxygen' } },
       },
     },
     keys = {
-      { '<leader>cD', '<cmd>Neogen<cr>', desc = '[C]ode: Generate [D]oxygen Docstring' },
+      { '<leader>cD', '<cmd>Neogen<cr>', desc = '[C]ode: Generate [D]ocstring (Google / Doxygen)' },
     },
   },
 
-  -- VS Code-style Smart Code Folding (LSP + Treesitter with line count badge & peek)
+  -- Smart Code Folding (Treesitter + Indent with line count badge & peek)
   {
     'kevinhwang91/nvim-ufo',
     event = 'BufReadPost',
@@ -607,7 +656,7 @@ return {
     },
   },
 
-  -- VS Code-style Vertical Indent Guides & Active Scope Highlight
+  -- Vertical Indent Guides & Active Scope Highlight
   {
     'lukas-reineke/indent-blankline.nvim',
     main = 'ibl',
@@ -637,7 +686,7 @@ return {
     },
   },
 
-  -- VS Code-style Workspace Session Auto-Save & Restore
+  -- Workspace Session Auto-Save & Restore
   {
     'folke/persistence.nvim',
     event = 'BufReadPre',

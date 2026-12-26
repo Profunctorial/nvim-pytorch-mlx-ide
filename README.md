@@ -1,36 +1,24 @@
-# nvim-cpp-cuda-ide
+# nvim-pytorch-mlx-ide
 
-A modular, reproducible **Neovim 0.11+ VS Code-like IDE configuration for C++ & CUDA AI Inference Engineering**, inspired by TJ DeVries' [`kickstart.nvim`](https://github.com/nvim-lua/kickstart.nvim).
+A modular, reproducible **Neovim 0.11+ IDE for PyTorch, MLX & Apple Silicon AI Inference Engineering**, forked from [`Profunctorial/nvim-cpp-cuda-ide`](https://github.com/Profunctorial/nvim-cpp-cuda-ide) (inspired by TJ DeVries' `kickstart.nvim`).
 
-Built for writing, building, debugging, and optimizing high-performance C++20 and CUDA kernels (PyTorch/vLLM/TensorRT custom ops, CUTLASS, standalone CUDA engines).
+Built specifically for Apple Silicon MacBooks (M1/M2/M3/M4) to write, test, debug, validate, and profile **PyTorch (MPS)** models and **custom Apple MLX / Metal Shading Language (`.metal`) kernels** with a first-class IDE workflow.
 
 ---
 
-## Quick Install (Ubuntu / Debian / Linux Mint / GPU Cloud Boxes)
+## Quick Install (macOS Apple Silicon)
 
 ```bash
-git clone https://github.com/Profunctorial/nvim-cpp-cuda-ide.git ~/nvim-cpp-cuda-ide
-cd ~/nvim-cpp-cuda-ide
+cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 ./install.sh
 ```
 
 `install.sh` automatically:
-1. Installs system packages (`neovim`, `clangd`, `clang-tidy`, `clang-format`, `cppcheck`, `iwyu`, `lldb`, `gdb`, `bear`, `ripgrep`, `fd-find`, `tree-sitter-cli`, `cmake`, `ninja-build`, `cmake-format`, `ccache`, `mold`).
-2. Symlinks `nvim/` → `~/.config/nvim`, `config/.clang-tidy` → `~/.clang-tidy`, and `config/.clang-format` → `~/.clang-format` (backing up any existing files).
-3. Auto-detects your machine's **CUDA toolkit path** (`/usr/local/cuda` or `/usr/lib/cuda`) and **GPU compute capability** (`nvidia-smi` → `sm_61`, `sm_86`, `sm_89`, `sm_90`, etc.) to generate `~/.config/clangd/config.yaml`.
-4. Headlessly syncs all `lazy.nvim` plugins, Treesitter grammars (`c`, `cpp`, `cuda`, `cmake`, ...), and Mason tools (`codelldb`, `cpptools` / `OpenDebugAD7`, `neocmakelsp`, `lua-language-server`, `stylua`).
-
-### Useful `install.sh` flags
-```bash
-# Already have system tools / running inside a container without sudo:
-./install.sh --skip-apt
-
-# Override target GPU architecture (e.g. targeting H100 from a laptop):
-./install.sh --cuda-arch sm_90
-
-# Copy files instead of symlinking to this repo:
-./install.sh --copy
-```
+1. Installs CLI tools via Homebrew (`neovim`, `ripgrep`, `fd`, `tree-sitter-cli`, `cmake`, `ninja`, `clang-format`, `ruff`, `basedpyright`, `bear`, `taplo`, `uv`).
+2. Symlinks `nvim/` → `~/.config/nvim`, `config/clangd/metal_shim/` → `~/.config/clangd/metal_shim`, `config/.clang-format` → `~/.clang-format`, `config/.clang-tidy` → `~/.clang-tidy`, and `scripts/new-mlx-project` → `~/.local/bin/new-mlx-project`.
+3. Auto-detects your macOS SDK (`xcrun --show-sdk-path`) and renders `~/.config/clangd/config.yaml` with the verified **Metal Shading Language clangd compatibility shim** (zero false errors on `.metal` files!).
+4. Optionally installs JetBrainsMono Nerd Font (`--skip-font` to skip).
+5. Headlessly syncs `lazy.nvim` plugins, Treesitter grammars (`python`, `cpp`, `llvm`, `objc`, `toml`, ...), and Mason tools (`basedpyright`, `ruff`, `debugpy`, `codelldb`, `lua-language-server`, `neocmakelsp`, `stylua`, `taplo`).
 
 ---
 
@@ -39,118 +27,84 @@ cd ~/nvim-cpp-cuda-ide
 ### Repository Layout
 ```text
 .
-├── install.sh                         # One-command reproducible installer
-├── KEYBINDINGS.md                     # Complete keybinding & custom command reference
+├── install.sh                               # One-command macOS Apple Silicon installer
+├── KEYBINDINGS.md                           # Complete keybinding & custom command reference
 ├── scripts/
-│   └── new-cpp-cuda-project           # CLI scaffolder (installed to ~/.local/bin)
+│   └── new-mlx-project                      # CLI scaffolder for PyTorch + MLX Metal kernel projects
 ├── templates/
-│   └── cpp-cuda-project/              # Ready-to-use C++20/CUDA starter project template
-├── nvim/
-│   ├── init.lua                       # Kickstart core: options, NVCC errorformat, Telescope, Treesitter, Which-Key, Mini
-│   ├── lazy-lock.json                 # Pinned plugin revisions
-│   ├── colors/nvidia.lua              # Custom NVIDIA dark theme (#76B900)
-│   ├── scripts/cuda_gdb_dap.py        # Native GDB/MI2 DAP adapter for NVIDIA cuda-gdb
-│   └── lua/custom/
-│       ├── snippets/cpp_cuda.lua      # C++20 / CUDA AI inference LuaSnip snippets (kernel, cudatimer, gtest, torchop)
-│       └── plugins/
-│           ├── ide.lua                # neo-tree, bufferline, lualine, dropbar, trouble, overseer, grug-far, diffview, neogit, git-conflict, flash, neogen, nvim-ufo, ibl, persistence, toggleterm
-│           ├── lsp.lua                # clangd (C++/CUDA), clangd_extensions, Call Hierarchy, smart Header/Source switch, blink.cmp, conform, cmake-tools
-│           ├── debug.lua              # nvim-dap + dap-ui + virtual-text + persistent-breakpoints + dap-disasm + .vscode/launch.json + cuda-gdb / codelldb / gdb
-│           ├── test.lua               # neotest + neotest-gtest (run & debug GoogleTest cases under cursor)
-│           └── analysis.lua           # cppcheck, clang-tidy, Clang Static Analyzer, IWYU, ptxas/PTX/SASS, host C++ ASM, perf/valgrind/nsys/ncu, compute-sanitizer
-└── config/
-    ├── .clang-tidy                    # Inference-tuned C++/CUDA clang-tidy defaults
-    ├── .clang-format                  # LLVM-based C++20/CUDA format style
-    └── clangd/config.yaml.template    # Strips NVCC-only flags from compile_commands.json for clean CUDA LSP
+│   └── mlx-kernel-project/                  # Ready-to-run uv + MLX + PyTorch + .metal kernel template
+├── config/
+│   ├── .clang-format                        # LLVM-based Metal/C++ format style
+│   ├── .clang-tidy                          # C++ clang-tidy defaults
+│   └── clangd/
+│       ├── config.yaml.template             # Configures clangd for .metal + C++20/ObjC++ on macOS
+│       └── metal_shim/                      # MSL 3.x shim headers for 0-error clangd completion/hover
+└── nvim/
+    ├── init.lua                             # Core options, .metal/.ll filetypes, Python/Metal errorformat, Telescope, Treesitter, Which-Key
+    ├── after/queries/python/injections.scm  # Treesitter Metal syntax highlighting inside mx.fast.metal_kernel(...) strings!
+    ├── colors/
+    │   ├── silicon.lua                      # Default Apple Silicon / PyTorch / MLX dark theme
+    │   └── nvidia.lua                       # Preserved NVIDIA theme (:colorscheme nvidia)
+    └── lua/custom/
+        ├── env.lua                          # Shared .venv / VIRTUAL_ENV / conda / uv Python resolver
+        ├── snippets/pytorch_mlx.lua         # PyTorch, MLX & Metal kernel LuaSnip snippets
+        └── plugins/
+            ├── ide.lua                      # neo-tree, bufferline, lualine (with live .venv badge), dropbar, trouble, overseer, grug-far, diffview, neogit, flash, neogen, ufo
+            ├── lsp.lua                      # basedpyright, ruff, venv-selector, Apple clangd (Metal/C++/ObjC++), taplo, blink.cmp, conform, cmake-tools
+            ├── repl.lua                     # iron.nvim interactive Python/IPython REPL with `# %%` code cells
+            ├── debug.lua                    # nvim-dap + dap-ui + virtual-text + dap-python (debugpy) + codelldb + Metal/MPS debug env toggles
+            ├── test.lua                     # neotest + neotest-python (pytest) + neotest-gtest
+            └── analysis.lua                 # Live xcrun metal lint, Godbolt AIR LLVM IR viewer, metallib objdump, Metal shader validation, Xcode GPU capture (.gputrace), Instruments, ARM64 ASM
 ```
 
-### Core IDE Capabilities
-- **VS Code-like Workbench & Navigation**:
-  - **File Explorer** (`neo-tree.nvim`), **Open Editor Tabs** with LSP diagnostic badges (`bufferline.nvim`), **Interactive Breadcrumbs Winbar** (`dropbar.nvim`), **Rich Status Bar** with live build/DAP/LSP/Git status (`lualine.nvim`), **Smart Code Folding** with line-count badges & peek (`nvim-ufo`), **Indent & Active Scope Guides** (`indent-blankline.nvim`), **Flash** 2-keystroke jump (`flash.nvim`), **Treesitter Textobjects** (`af`/`if`, `ac`/`ic`, `aa`/`ia`, `]f`/`[f`), **Doxygen Generator** (`neogen`), **Workspace Session Restore** (`persistence.nvim`), and **Auto OSC 52 Clipboard over SSH** for remote GPU clusters.
-  - **Fuzzy Finder (`telescope.nvim` + `fzf-native`)** for files, live grep, open buffers, document/workspace symbols, diagnostics, TODOs, and Git status/commits — plus **Project-Wide Search & Replace** (`grug-far.nvim`), **Interactive Git UI** (`neogit`), **Multi-File Git Diff & File History** (`diffview.nvim`), and **Inline Merge Conflict Resolution** (`git-conflict.nvim`).
-- **Integrated Unit Testing (`neotest` + `neotest-gtest`)**:
-  - Run or **debug** individual GoogleTest (`TEST` / `TEST_F` / `TEST_P`) cases directly under your cursor via `codelldb` (`<leader>nr`, `<leader>nd`, `<leader>ns`), plus CMake CTest (`<leader>bT`).
-- **Integrated Build & Tasks (`overseer.nvim` + `cmake-tools.nvim`)**:
-  - Run `make`, pick any `Makefile` target, execute `.vscode/tasks.json` tasks, or build with CMake **directly inside Neovim** (`<F7>` Smart Build, `<leader>bm` Make, `<leader>bM` target picker, `<leader>bw` watch & auto-rebuild on save).
-  - Automatic GCC, Clang, and **NVCC** compiler error parsing into Quickfix (`<leader>xQ`) and inline Diagnostics, with live build status in the status bar.
-- **C++ & CUDA LSP (`clangd` + `clangd_extensions`)**: Full `.cu` / `.cuh` support with NVCC flag stripping, live `clang-tidy`, inlay hints, **Incoming/Outgoing Call Hierarchy** (`<leader>cI`/`<leader>cO`), IWYU header insertion, smart `.h/.hpp/.cuh` ↔ `.cpp/.cc/.cu` switching (`<leader>ch` / `<A-o>`, with `src/`↔`include/` fallback when `compile_commands.json` is absent), AST, type hierarchy, and custom C++/CUDA LuaSnip snippets.
-- **Full GPU + Host Debugging (`nvim-dap` + `dap-ui` + `nvim-dap-virtual-text` + `persistent-breakpoints` + `nvim-dap-disasm`)**:
-  - Dedicated **`cuda-gdb` DAP adapter** (`nvim/scripts/cuda_gdb_dap.py`) — host + `__global__` device breakpoints, **persistent breakpoints** across restarts, **`.vscode/launch.json`** auto-loading, configurable env vars (`<leader>dE` for `CUDA_LAUNCH_BLOCKING=1`), **instruction disassembly view** (`<leader>dD` for x86-64 & GPU SASS), inline variable values via **`nvim-dap-virtual-text`**, optional break-on-kernel-launch, attach to Python/PyTorch/vLLM PIDs, plus live GPU inspection commands (`info cuda kernels/threads/warps/lanes`, block/thread focus switching).
-  - `codelldb` (fast native LLDB for C++), native GNU `gdb` 17+ DAP, and system `lldb-dap`.
-- **Static, Disassembly & Profiling Suite for AI Inference Engineers**:
-  - Continuous **`clang-tidy`** (via `clangd`) + live **`cppcheck`** (`nvim-lint`, CUDA-aware so `<<<grid, block>>>` causes zero false positives).
-  - On-demand **Clang Static Analyzer** (`clang++ --analyze`) and **Include-What-You-Use (`iwyu`)**.
-  - **NVCC `ptxas -v` Resource & Register-Spill Inspector** (`registers/thread`, shared memory, constant memory, `lmem` spills).
-  - **Godbolt-style PTX, SASS, and Host C++ Intel Assembly Viewers** (`nvcc --ptx`, `nvdisasm -gi -c`, `clang++ -S -O3 -march=native -masm=intel`).
-  - **NVIDIA `compute-sanitizer` Suite** (`memcheck`, `racecheck`, `initcheck`, `synccheck`) + **Host/GPU Profilers** (`perf`, `valgrind`, `nsys`, `ncu`).
-  - **`bear`** integration (`<leader>ab`) for generating `compile_commands.json` on `Makefile` projects.
+### Key PyTorch, MLX & Metal Kernel Capabilities
+- **Python / PyTorch / MLX LSP & Formatting**:
+  - **`basedpyright`** (modern PyTorch/MLX type inference + inlay hints + auto-imports) paired with **`ruff`** LSP + **`conform.nvim`** (`ruff_organize_imports` + `ruff_format` on save).
+  - **`venv-selector.nvim`** (`<leader>vs`) to switch between `uv` `.venv`, conda, and pyenv — automatically syncing `basedpyright`, `debugpy`, `neotest-python`, `iron.nvim`, and the `lualine` status badge.
+- **First-Class Custom Metal & MLX Kernel Authoring**:
+  - **Dual-engine `.metal` intelligence**: Apple `clangd` 21 (using our verified MSL 3.x shim for 0-error autocomplete, hover, inlay hints, and SIMD-group / `simdgroup_float8x8` types) + **live Apple `xcrun metal` compiler diagnostics** (`nvim-lint`) on open/save!
+  - **Inline Metal-in-Python syntax highlighting**: Treesitter injection (`after/queries/python/injections.scm`) highlights MSL strings inside `mx.fast.metal_kernel(source="""...""")`, `header="""..."""`, `metal_source = """..."""`, or strings preceded by `# metal`.
+  - **Godbolt-style Metal AIR LLVM IR Viewer (`<leader>aA` / `:MetalViewAir`)**: Compiles `.metal` with `xcrun metal -O2 -gline-tables-only -S -emit-llvm` and links every AIR IR instruction bidirectionally to its `.metal` source line via `!dbg` / `!DILocation` metadata.
+  - **Metal GPU Sanitizer & Xcode GPU Frame Capture**: Run your MLX/PyTorch kernel under `MTL_DEBUG_LAYER=1 MTL_SHADER_VALIDATION=1` (`<leader>aV`), `MLX_METAL_DEBUG=1` (`<leader>aK`), or capture and open `.gputrace` directly in Xcode's Metal Debugger (`<leader>aG`).
+  - **Apple Instruments Integration (`<leader>aI`)**: One-keystroke `xcrun xctrace` recording with `"Metal System Trace"` or `"Time Profiler"`.
+- **Interactive `# %%` REPL (`iron.nvim`)**: Send code cells (`<leader>rc`), visual selections (`<leader>rv`), or files (`<leader>rf`) to your project's IPython/Python REPL without leaving Neovim.
+- **Debugging & Unit Testing**:
+  - `nvim-dap-python` (`debugpy`) + `codelldb` + `nvim-dap-virtual-text` + persistent breakpoints (`<F5>`, `<F9>`, `<leader>dM` to toggle Metal validation env vars).
+  - `neotest` with `pytest` (`neotest-python`) & `GoogleTest` (`neotest-gtest`) — run (`<leader>nr`) or debug (`<leader>nd`) the test under your cursor.
 
 ---
 
-## Starter C++ / CUDA Project Template
+## Starter MLX / PyTorch Kernel Project
 
-A complete, ready-to-build C++20 + CUDA project template lives in [`templates/cpp-cuda-project/`](./templates/cpp-cuda-project/) with:
-- `CMakeLists.txt` + `CMakePresets.json` (`debug` with `-G`, `relwithdebinfo` with `-O3 -lineinfo`, `release`, and host `asan` + UBSan, auto-linking `compile_commands.json`)
-- `.clangd`, `.clang-tidy`, `.clang-format`, `.gitignore`, and a convenience `Makefile`
-- Starter `include/kernels.cuh`, `src/kernels.cu`, and `src/main.cpp` with `CUDA_CHECK`
+Scaffold a new custom kernel project anywhere:
 
-### Create a new project locally (after `./install.sh`)
 ```bash
-new-cpp-cuda-project my_kernel --configure
+new-mlx-project my_kernel --sync
 cd my_kernel
-make run
-nvim src/kernels.cu
-```
-
-### Or copy just the template on any machine
-```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/Profunctorial/nvim-cpp-cuda-ide.git my_kernel
-cd my_kernel
-git sparse-checkout set templates/cpp-cuda-project
-mv templates/cpp-cuda-project/* templates/cpp-cuda-project/.[!.]* . && rm -rf templates .git
+make test        # Verify custom SIMD RMSNorm & fused SwiGLU vs MLX & PyTorch MPS
+make bench       # Measure median latency & GB/s memory bandwidth
+make validate    # Run with Apple Metal Debug Layer & Shader Validation
+nvim src/my_kernel/kernels.py
 ```
 
 ---
 
 ## Keybinding Quick Reference (`<leader>` = `Space`)
 
-> See **[KEYBINDINGS.md](./KEYBINDINGS.md)** for the full reference including all Telescope, completion, navigation, tabs, folding, Git, toggle, and custom command bindings.
+> See **[KEYBINDINGS.md](./KEYBINDINGS.md)** for the full reference.
 
 | Category | Keymap | Action |
 |---|---|---|
-| **Telescope & Search** | `<leader>sf` / `<leader>sg` / `<leader>sw` | Find Files / Live Grep / Grep Word Under Cursor |
-| | `<leader><leader>` / `<leader>/` / `<leader>s/` | Open Buffers / Search Current Buffer / Grep Open Files |
-| | `<leader>so` / `<leader>sS` / `<leader>st` | Document Symbols / Workspace Symbols / Search TODOs |
-| | `<leader>sd` / `<leader>s.` / `<leader>sr` / `<leader>sk` | Search Diagnostics / Recent Files / Resume / Keymaps |
-| | `<leader>sR` / `<leader>sW` | **Workspace Search & Replace** (`grug-far`, VS Code `Ctrl+Shift+H`) |
-| **IDE UI & Navigation** | `\` or `<leader>e` / `<C-\>` / `<leader>tt` | File Explorer (`neo-tree`) / Bottom Terminal / Floating Terminal |
-| | `<S-h>` / `<S-l>` / `<leader>bk` / `<leader>;` | Prev/Next Tab / Close Tab / Breadcrumbs Picker (`dropbar`) |
-| | `za` / `zR` / `zM` / `zK` | Toggle Fold / Open All / Close All / Peek Fold (`nvim-ufo`) |
-| | `<leader>qs` / `<leader>ql` | Restore Workspace Session / Restore Last Session |
-| **LSP / C++ / CUDA** | `gd` / `gr` / `K` / `gra` / `grn` | Definition / References / Hover / Code Action / Rename |
-| | `<leader>ch` or `<A-o>` | **Switch Header/Source** (`.h`/`.hpp`/`.cuh` ↔ `.cpp`/`.cc`/`.cu`) |
-| | `<leader>cI` / `<leader>cO` / `<leader>cD` | Incoming / Outgoing Call Hierarchy / Generate Doxygen (`neogen`) |
-| | `<leader>cA` / `<leader>ct` / `<leader>ci` | Clang AST / Type Hierarchy / Symbol Info |
-| | `s` / `S` / `]f` / `[f` / `af` / `aa` | Flash Jump / Treesitter Select / Function & Param Motions/Textobjects |
-| | `<leader>f` / `<leader>tf` / `<leader>th` | Format Buffer / Toggle Format-on-Save / Toggle Inlay Hints |
-| **Build & Unit Tests** | `<F7>` / `<leader>bm` / `<leader>bM` | **Smart Build** / Run `make` / Pick Makefile or `.vscode/tasks.json` Task |
-| | `<leader>ba` / `<leader>bw` / `<leader>bo` | Re-run Last Build / Watch & Auto-Rebuild / Toggle Output Panel |
-| | `<leader>bg` / `<leader>bb` / `<leader>br` / `<leader>bT` | CMake Generate / Build / Run / CTest |
-| | `<leader>nr` / `<leader>nf` / `<leader>nd` / `<leader>ns` | **Neotest**: Run Test / Run File / Debug Test (`codelldb`) / Summary |
-| **Debugging** | `<F5>` / `<F10>` / `<F11>` / `<F12>` | Continue / Step Over / Step Into / Step Out |
-| | `<F9>` / `<leader>dB` / `<leader>dl` / `<leader>dC` | Persistent Breakpoint / Conditional / Logpoint / Clear All |
-| | `<leader>du` / `<leader>dv` / `<leader>dD` / `<leader>dE` | DAP UI / Virtual Text / **Disassembly View** / **Env Vars** (`CUDA_LAUNCH_BLOCKING`) |
-| | `<leader>dJ` / `<leader>de` / `<leader>dx` | Load `.vscode/launch.json` / Evaluate Expression / Terminate |
-| **CUDA-GDB GPU** | `<leader>dK` / `<leader>dT` / `<leader>dW` / `<leader>dL` | `info cuda` Kernels / Threads / Warps / Lanes |
-| | `<leader>dF` / `<leader>dM` / `<leader>dG` | Switch GPU Focus / `compute-sanitizer memcheck` / Interactive `cuda-gdb` |
-| **Git / Source Control** | `<leader>gg` / `<leader>gd` / `<leader>gh` / `<leader>gH` | **Neogit** / Multi-file Diffview / File History / Repo Commit History |
-| | `co` / `ct` / `cb` / `]x` / `[x` | Inline Merge Conflict Resolution (`git-conflict.nvim`) |
-| | `]c` / `[c` / `<leader>hs` / `<leader>hp` | Next/Prev Hunk / Stage Hunk / Preview Hunk |
-| **Static, ASM & Profiling** | `<leader>xx` / `<leader>xX` / `<leader>xQ` | Workspace Diagnostics / Buffer Diagnostics / Quickfix (Trouble) |
-| | `<leader>at` / `<leader>ac` / `<leader>as` / `<leader>ai` | `clang-tidy` / `cppcheck` Project / Clang Static Analyzer / `iwyu` |
-| | `<leader>ap` / `<leader>aP` / `<leader>aS` / `<leader>aA` | `ptxas -v` / **PTX** / **SASS** / **Host C++ Intel ASM** (`-O3 -march=native`) |
-| | `<leader>aF` / `<leader>aV` / `<leader>aN` / `<leader>aC` | `perf stat` / `valgrind` / `nsys` / `ncu` Profilers |
-| | `<leader>am` / `<leader>ar` / `<leader>au` / `<leader>ay` | `compute-sanitizer`: `memcheck` / `racecheck` / `initcheck` / `synccheck` |
-| | `<leader>ab` | Generate `compile_commands.json` via `bear` |
-
-> **CUDA Debugging Tip:** Build with `-G` for device-side stepping in `cuda-gdb`, and with `-O3 -lineinfo` for accurate register/spill analysis (`<leader>ap`), SASS inspection (`<leader>aS`), and `compute-sanitizer`.
+| **Python / Venv / REPL** | `<leader>vs` / `<leader>vc` | Select Python VirtualEnv (`uv` / `.venv` / conda) / Cached Venv |
+| | `<leader>rr` / `<leader>rR` | Toggle IPython/Python REPL / Restart REPL (reload `.metal` edits) |
+| | `<leader>rc` / `<leader>rn` / `<leader>rv` | Send `# %%` Cell / Send Cell & Next / Send Visual Selection |
+| **Metal & MLX Kernels** | `<leader>am` / `<leader>aA` / `<leader>aM` | `xcrun metal` Check / **Metal AIR LLVM IR (line sync)** / `.metallib` Info |
+| | `<leader>ak` / `<leader>aV` / `<leader>aK` | Run MLX Script / **Metal Shader Validation** / `MLX_METAL_DEBUG=1` |
+| | `<leader>aG` / `<leader>aI` / `<leader>aP` | **Xcode GPU Capture (`.gputrace`)** / **Instruments** / Python Profile |
+| | `<leader>ar` / `<leader>ap` / `<leader>aS` | Project `ruff check` / `basedpyright` / **Apple Silicon ARM64 ASM** |
+| **Run, Build & Tests** | `<F7>` / `<leader>bP` / `<leader>bm` | **Smart Action** (MetalCheck / Python / Make / CMake) / Run Python / Make |
+| | `<leader>nr` / `<leader>nf` / `<leader>nd` / `<leader>ns` | **Neotest**: Run Nearest / Run File / Debug Test / Summary Tree |
+| **Debugging** | `<F5>` / `<F10>` / `<F11>` / `<F12>` / `<F9>` | Start/Continue / Step Over / Into / Out / Persistent Breakpoint |
+| | `<leader>du` / `<leader>de` / `<leader>dM` / `<leader>dE` | DAP UI / Eval Tensor Expr / Toggle Metal Validation Env / Custom Env |
+| **Search & Navigation** | `<leader>sf` / `<leader>sg` / `<leader>sR` / `\` | Find Files / Live Grep / Workspace Search & Replace / File Explorer |
+| | `gd` / `gr` / `K` / `gra` / `grn` / `<leader>cD` | Definition / References / Hover / Code Action / Rename / Docstring |

@@ -1,6 +1,6 @@
--- C++ / CUDA LSP, Completion, Formatting, and CMake IDE integration
+-- PyTorch / MLX / Metal / C++ LSP, VirtualEnv Selector, Completion, Formatting & CMake integration
 return {
-  -- Autocompletion (Kickstart modern standard: blink.cmp + LuaSnip)
+  -- Autocompletion (blink.cmp + LuaSnip with PyTorch/MLX/Metal snippets)
   {
     'saghen/blink.cmp',
     event = 'VimEnter',
@@ -20,6 +20,7 @@ return {
             'rafamadriz/friendly-snippets',
             config = function()
               require('luasnip.loaders.from_vscode').lazy_load()
+              pcall(require, 'custom.snippets.pytorch_mlx')
               pcall(require, 'custom.snippets.cpp_cuda')
             end,
           },
@@ -56,16 +57,39 @@ return {
     },
   },
 
-  -- clangd_extensions: Header/Source switch, AST viewer, Type Hierarchy, Memory Usage
+  -- Python Virtual Environment Selector (auto-detects uv .venv, conda, pyenv, poetry)
+  -- Updates basedpyright, nvim-dap-python, and VIRTUAL_ENV seamlessly.
+  {
+    'linux-cultist/venv-selector.nvim',
+    dependencies = {
+      'neovim/nvim-lspconfig',
+      'nvim-telescope/telescope.nvim',
+      'mfussenegger/nvim-dap-python',
+    },
+    ft = 'python',
+    cmd = { 'VenvSelect', 'VenvSelectCached' },
+    opts = {
+      options = {
+        notify_user_on_venv_activation = true,
+        activate_venv_in_terminal = true,
+      },
+    },
+    keys = {
+      { '<leader>vs', '<cmd>VenvSelect<cr>', desc = '[V]env: [S]elect Python VirtualEnv (uv / venv / conda)' },
+      { '<leader>vc', '<cmd>VenvSelectCached<cr>', desc = '[V]env: Select [C]ached VirtualEnv' },
+    },
+  },
+
+  -- clangd_extensions: Header/Source switch, AST viewer, Type Hierarchy, Memory Usage (Metal + C++/ObjC++)
   {
     'p00f/clangd_extensions.nvim',
-    ft = { 'c', 'cpp', 'cuda', 'objc', 'objcpp' },
+    ft = { 'c', 'cpp', 'objc', 'objcpp', 'metal', 'cuda' },
     opts = {
       ast = {
         role_icons = {
           type = '🄣',
           declaration = '🄓',
-          expression = 'charge',
+          expression = 'expr',
           statement = ';',
           specifier = '🄢',
           ['template argument'] = '🆃',
@@ -83,7 +107,7 @@ return {
     },
   },
 
-  -- Main LSP Configuration
+  -- Main LSP Configuration (basedpyright + ruff + Apple clangd + taplo + neocmake + lua_ls)
   {
     'neovim/nvim-lspconfig',
     dependencies = {
@@ -94,7 +118,9 @@ return {
       'saghen/blink.cmp',
     },
     config = function()
-      -- Configure diagnostic presentation (Neovim 0.11 native)
+      local env = require 'custom.env'
+
+      -- Diagnostic presentation (Neovim 0.11+ native wrapped virtual_lines)
       local function wrap_diagnostic_text(str, max_width)
         local out = {}
         for para in (str .. '\n'):gmatch '([^\n]*)\n' do
@@ -170,7 +196,6 @@ return {
         virtual_lines = virtual_lines_cfg,
       }
 
-      -- Re-wrap diagnostic virtual lines when splits open, close, or resize
       vim.api.nvim_create_autocmd('WinResized', {
         group = vim.api.nvim_create_augroup('diagnostic-virtual-lines-rewrap', { clear = true }),
         callback = function()
@@ -233,6 +258,11 @@ return {
 
           local client = vim.lsp.get_client_by_id(event.data.client_id)
 
+          -- Prevent ruff hover from duplicating basedpyright hover docs
+          if client and client.name == 'ruff' then
+            client.server_capabilities.hoverProvider = false
+          end
+
           -- Highlight symbol under cursor
           if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
             local highlight_augroup = vim.api.nvim_create_augroup('kickstart-lsp-highlight', { clear = false })
@@ -263,7 +293,7 @@ return {
             end, '[T]oggle Inlay [H]ints')
           end
 
-          -- C++ / CUDA clangd-specific IDE actions
+          -- Metal / C++ clangd-specific IDE actions
           if client and client.name == 'clangd' then
             map('<leader>cA', '<cmd>ClangdAST<cr>', 'View Clang [A]ST')
             map('<leader>ci', '<cmd>ClangdSymbolInfo<cr>', 'Show Symbol [I]nfo')
@@ -273,10 +303,8 @@ return {
         end,
       })
 
-      -- Smart Header <-> Source switching (.cpp/.cc/.cxx/.c/.cu <-> .h/.hpp/.hh/.hxx/.cuh)
-      -- Uses clangd's textDocument/switchSourceHeader first, with filesystem fallback
-      -- so it also works in plain Makefile projects without compile_commands.json.
-      local source_exts = { 'cpp', 'cc', 'cxx', 'cu', 'c', 'mm', 'm' }
+      -- Smart Header <-> Source switching (supports .metal / .mm / .cpp / .cu <-> .h / .hpp / .cuh)
+      local source_exts = { 'metal', 'mm', 'm', 'cpp', 'cc', 'cxx', 'cu', 'c' }
       local header_exts = { 'h', 'hpp', 'hh', 'hxx', 'cuh', 'inl' }
 
       local function fallback_switch_source_header(path)
@@ -296,34 +324,10 @@ return {
           return nil
         end
 
-        -- 1. Check same directory and mirrored src/ <-> include/ sibling directories
-        local root = vim.fs.root(path, { 'compile_commands.json', 'CMakeLists.txt', 'Makefile', '.clangd', '.git' })
+        local root = vim.fs.root(path, { 'pyproject.toml', 'compile_commands.json', 'CMakeLists.txt', 'Makefile', '.clangd', '.git' })
           or vim.fn.getcwd()
         local candidate_dirs = { dir }
-        local rel = path:sub(1, #root + 1) == (root .. '/') and path:sub(#root + 2) or ''
-        local rel_dir = vim.fn.fnamemodify(rel, ':h')
-
-        local swap_pairs = {
-          { '^src/', 'include/' },
-          { '^src$', 'include' },
-          { '^source/', 'include/' },
-          { '^source$', 'include' },
-          { '^cuda/', 'include/' },
-          { '^cuda$', 'include' },
-          { '^kernels/', 'include/' },
-          { '^kernels$', 'include' },
-          { '^include/', 'src/' },
-          { '^include$', 'src' },
-          { '^inc/', 'src/' },
-          { '^inc$', 'src' },
-        }
-        for _, pair in ipairs(swap_pairs) do
-          if rel_dir:match(pair[1]) then
-            local swapped = rel_dir:gsub(pair[1], pair[2], 1)
-            table.insert(candidate_dirs, root .. '/' .. swapped)
-          end
-        end
-        for _, sub in ipairs { 'include', 'inc', 'src', 'source', 'cuda', 'kernels' } do
+        for _, sub in ipairs { 'include', 'inc', 'src', 'kernels', 'metal', 'csrc' } do
           table.insert(candidate_dirs, root .. '/' .. sub)
         end
 
@@ -339,32 +343,7 @@ return {
             end
           end
         end
-
-        -- 2. Recursive fallback inside project root (skipping build/.git/.cache)
-        local target_names = {}
-        for _, te in ipairs(target_exts) do
-          target_names[stem .. '.' .. te] = true
-        end
-        local skip = { build = true, ['.git'] = true, ['.cache'] = true, node_modules = true }
-        local found = nil
-        local function walk(d, depth)
-          if found or depth > 5 then
-            return
-          end
-          for name, typ in vim.fs.dir(d) do
-            if typ == 'file' and target_names[name] then
-              found = d .. '/' .. name
-              return
-            elseif typ == 'directory' and not skip[name] then
-              walk(d .. '/' .. name, depth + 1)
-              if found then
-                return
-              end
-            end
-          end
-        end
-        walk(root, 0)
-        return found
+        return nil
       end
 
       local function smart_switch_source_header()
@@ -400,16 +379,16 @@ return {
       end
 
       vim.api.nvim_create_user_command('SwitchSourceHeader', smart_switch_source_header, {
-        desc = 'Switch between C/C++/CUDA header and source file',
+        desc = 'Switch between Metal/C++/ObjC++ header and source file',
       })
 
       vim.api.nvim_create_autocmd('FileType', {
-        pattern = { 'c', 'cpp', 'cuda', 'objc', 'objcpp' },
-        group = vim.api.nvim_create_augroup('cpp-cuda-switch-header', { clear = true }),
+        pattern = { 'metal', 'c', 'cpp', 'cuda', 'objc', 'objcpp' },
+        group = vim.api.nvim_create_augroup('metal-cpp-switch-header', { clear = true }),
         callback = function(ev)
           vim.keymap.set('n', '<leader>ch', smart_switch_source_header, {
             buffer = ev.buf,
-            desc = 'Switch [H]eader / Source (.h/.cuh <-> .cpp/.cc/.cu)',
+            desc = 'Switch [H]eader / Source (.h/.hpp <-> .metal/.mm/.cpp)',
           })
           vim.keymap.set('n', '<A-o>', smart_switch_source_header, {
             buffer = ev.buf,
@@ -420,26 +399,72 @@ return {
 
       local capabilities = require('blink.cmp').get_lsp_capabilities()
 
-      -- Install non-system LSPs, formatters & debug adapters via Mason
-      -- Note: clangd (v21), clang-tidy, clang-format, cppcheck, iwyu, lldb-dap come from system apt
+      -- Mason tools (note: ruff, basedpyright, taplo, clang-format are also installed via Homebrew)
       require('mason-tool-installer').setup {
         ensure_installed = {
+          'basedpyright',
+          'ruff',
+          'debugpy',
+          'codelldb',
           'lua-language-server',
           'neocmakelsp',
           'stylua',
-          'codelldb',
-          'cpptools',
+          'taplo',
         },
         run_on_start = true,
       }
 
-      -- System clangd (LLVM 21) configured for C++20 & CUDA (.cu / .cuh)
+      -- 1. basedpyright: Modern PyTorch & MLX type checker + completions + inlay hints
+      vim.lsp.config('basedpyright', {
+        capabilities = capabilities,
+        before_init = function(_, config)
+          local py = env.get_python(config.root_dir)
+          config.settings = config.settings or {}
+          config.settings.python = config.settings.python or {}
+          config.settings.python.pythonPath = py
+        end,
+        settings = {
+          basedpyright = {
+            analysis = {
+              typeCheckingMode = 'basic',
+              autoSearchPaths = true,
+              autoImportCompletions = true,
+              useLibraryCodeForTypes = true,
+              diagnosticMode = 'openFilesOnly',
+              inlayHints = {
+                variableTypes = true,
+                functionReturnTypes = true,
+                callArgumentNames = true,
+                genericTypes = false,
+              },
+              diagnosticSeverityOverrides = {
+                reportUnusedImport = 'none', -- handled by ruff
+                reportUnusedVariable = 'none', -- handled by ruff
+                reportDuplicateImport = 'none', -- handled by ruff
+              },
+            },
+          },
+        },
+      })
+
+      -- 2. ruff: Fast Python linter, import organizer & quickfixes
+      vim.lsp.config('ruff', {
+        capabilities = capabilities,
+        init_options = {
+          settings = {
+            lineLength = 100,
+          },
+        },
+      })
+
+      -- 3. Apple clangd: Metal (.metal), C++20, Objective-C++ (.mm for MLX/MPS), CUDA
       local clangd_caps = vim.deepcopy(capabilities)
       clangd_caps.offsetEncoding = { 'utf-16' }
 
       vim.lsp.config('clangd', {
         cmd = {
           'clangd',
+          '--enable-config',
           '--background-index',
           '--clang-tidy',
           '--header-insertion=iwyu',
@@ -448,15 +473,13 @@ return {
           '--fallback-style=llvm',
           '--all-scopes-completion',
           '--pch-storage=memory',
-          '--query-driver=/usr/bin/g++,/usr/bin/gcc,/usr/bin/clang++,/usr/bin/clang,/usr/bin/nvcc,/usr/local/cuda*/bin/nvcc',
         },
-        filetypes = { 'c', 'cpp', 'objc', 'objcpp', 'cuda' },
+        filetypes = { 'c', 'cpp', 'objc', 'objcpp', 'metal', 'cuda' },
         root_markers = {
           '.clangd',
-          '.clang-tidy',
-          '.clang-format',
           'compile_commands.json',
           'compile_flags.txt',
+          'pyproject.toml',
           'CMakeLists.txt',
           '.git',
         },
@@ -468,12 +491,9 @@ return {
         },
       })
 
-      -- CMake LSP
-      vim.lsp.config('neocmake', {
-        capabilities = capabilities,
-      })
-
-      -- Lua LSP (for Neovim config)
+      -- 4. TOML (pyproject.toml), CMake, Lua
+      vim.lsp.config('taplo', { capabilities = capabilities })
+      vim.lsp.config('neocmake', { capabilities = capabilities })
       vim.lsp.config('lua_ls', {
         capabilities = capabilities,
         settings = {
@@ -484,11 +504,11 @@ return {
         },
       })
 
-      vim.lsp.enable { 'clangd', 'neocmake', 'lua_ls' }
+      vim.lsp.enable { 'basedpyright', 'ruff', 'clangd', 'taplo', 'neocmake', 'lua_ls' }
     end,
   },
 
-  -- Autoformatting (clang-format for C/C++/CUDA, cmake-format for CMake, stylua for Lua)
+  -- Autoformatting (Ruff for Python, clang-format for Metal/C++/ObjC++, taplo for TOML, stylua for Lua)
   {
     'stevearc/conform.nvim',
     event = { 'BufWritePre' },
@@ -513,30 +533,35 @@ return {
     },
     opts = {
       notify_on_error = false,
-      format_on_save = function(bufnr)
+      format_on_save = function()
         if vim.g.disable_autoformat then
           return nil
         end
         return {
-          timeout_ms = 500,
+          timeout_ms = 800,
           lsp_format = 'fallback',
         }
       end,
       formatters_by_ft = {
+        python = { 'ruff_organize_imports', 'ruff_format' },
+        metal = { 'clang-format' },
         c = { 'clang-format' },
         cpp = { 'clang-format' },
+        objc = { 'clang-format' },
+        objcpp = { 'clang-format' },
         cuda = { 'clang-format' },
         cmake = { 'cmake_format' },
+        toml = { 'taplo' },
         lua = { 'stylua' },
       },
     },
   },
 
-  -- CMake IDE integration (configure, build, run, debug, auto-link compile_commands.json)
+  -- CMake IDE integration (for native MLX C++ extensions / PyTorch C++ ops)
   {
     'Civitasv/cmake-tools.nvim',
     dependencies = { 'nvim-lua/plenary.nvim', 'stevearc/overseer.nvim' },
-    ft = { 'c', 'cpp', 'cuda', 'cmake' },
+    ft = { 'c', 'cpp', 'objc', 'objcpp', 'metal', 'cuda', 'cmake' },
     cmd = {
       'CMakeGenerate',
       'CMakeBuild',

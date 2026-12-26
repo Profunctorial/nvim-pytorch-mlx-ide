@@ -1,43 +1,8 @@
-# Global clangd configuration for C++20 & CUDA
-# Rendered by install.sh with auto-detected CUDA_PATH and CUDA_ARCH.
+# Global clangd configuration for macOS Apple Silicon (Metal / MLX / C++20 / ObjC++)
+# Rendered by install.sh with auto-detected macOS SDK and Metal compatibility shim.
 # Project-local .clangd files override these settings.
 
 CompileFlags:
-  Remove:
-    # Strip NVCC-only flags that appear in CMake/Bear compile_commands.json
-    - -forward-unknown-to-host-compiler
-    - --forward-unknown-to-host-compiler
-    - --generate-code=*
-    - -gencode*
-    - -arch=*
-    - -Xcompiler*
-    - -Xptxas*
-    - -Xnvlink*
-    - -Xcudafe*
-    - -Xfatbin*
-    - --expt-relaxed-constexpr
-    - --expt-extended-lambda
-    - --extended-lambda
-    - -rdc=*
-    - --relocatable-device-code=*
-    - --use_fast_math
-    - -use_fast_math
-    - -lineinfo
-    - --generate-line-info
-    - -diag-suppress=*
-    - --diag_suppress=*
-    - -allow-unsupported-compiler
-    - --allow-unsupported-compiler
-    - -ccbin*
-    - --compiler-bindir*
-    - -maxrregcount=*
-    - --maxrregcount=*
-    - -res-usage
-    - --resource-usage
-    - -G
-    - -dc
-    - -dlink
-    - --options-file
   Add:
     - -Wall
     - -Wextra
@@ -45,7 +10,7 @@ CompileFlags:
 Diagnostics:
   ClangTidy:
     FastCheckFilter: Loose
-  UnusedIncludes: Strict
+  UnusedIncludes: None
 
 InlayHints:
   Enabled: Yes
@@ -61,27 +26,39 @@ Completion:
   AllScopes: Yes
 
 ---
-# CUDA source files (.cu)
+# Apple Metal Shading Language (.metal) — full IDE completion, hover & semantic tokens
+# Real compiler validation runs live via `xcrun -sdk macosx metal` (nvim-lint & :MetalCheck)
 If:
-  PathMatch: .*\.cu$
+  PathMatch: .*\.metal$
 CompileFlags:
   Add:
-    - --cuda-path={{CUDA_PATH}}
-    - --cuda-gpu-arch={{CUDA_ARCH}}
-    - -I{{CUDA_INCLUDE}}
-    - -Wno-unknown-cuda-version
-    - -std=c++20
+    - -xc++
+    - -std=c++17
+    - -isysroot
+    - {{MACOS_SDK}}
+    - -I{{METAL_SHIM_DIR}}
+    - -include
+    - {{METAL_SHIM_DIR}}/metal_clangd_compat.h
+    - -D__METAL_VERSION__=320
+    - -D__METAL__=1
+    - -D__METAL_MACOS__=1
+    - -Wno-unknown-attributes
+    - -Wno-ignored-attributes
+    - -Wno-unused-parameter
+    - -Wno-c++98-compat
+Diagnostics:
+  ClangTidy:
+    Remove: "*"
+  Suppress:
+    - unused-includes
+    - drv_unknown_argument
 
 ---
-# CUDA header files (.cuh) — explicitly force CUDA language mode
+# C++ / Objective-C++ (MLX C++ extensions, PyTorch C++/MPS extensions)
 If:
-  PathMatch: .*\.cuh$
+  PathMatch: .*\.(cpp|cc|cxx|hpp|hh|mm)$
 CompileFlags:
   Add:
-    - -x
-    - cuda
-    - --cuda-path={{CUDA_PATH}}
-    - --cuda-gpu-arch={{CUDA_ARCH}}
-    - -I{{CUDA_INCLUDE}}
-    - -Wno-unknown-cuda-version
     - -std=c++20
+    - -isysroot
+    - {{MACOS_SDK}}

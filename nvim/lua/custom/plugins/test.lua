@@ -1,5 +1,5 @@
--- Integrated Unit Test Runner for C++ / CUDA (GoogleTest via neotest + neotest-gtest)
--- Supports running & debugging individual TEST/TEST_F/TEST_P cases under the cursor via codelldb.
+-- Integrated Unit Test Runner for PyTorch/MLX (pytest via neotest-python) & C++ (GoogleTest via neotest-gtest)
+-- Supports running & debugging individual test functions under the cursor via debugpy / codelldb.
 
 return {
   {
@@ -9,6 +9,7 @@ return {
       'nvim-lua/plenary.nvim',
       'antoinemadec/FixCursorHold.nvim',
       'nvim-treesitter/nvim-treesitter',
+      'nvim-neotest/neotest-python',
       'alfaix/neotest-gtest',
     },
     keys = {
@@ -31,7 +32,7 @@ return {
         function()
           require('neotest').run.run { strategy = 'dap' }
         end,
-        desc = '[N]eotest: [D]ebug nearest test (DAP)',
+        desc = '[N]eotest: [D]ebug nearest test (debugpy / codelldb)',
       },
       {
         '<leader>ns',
@@ -92,6 +93,17 @@ return {
       },
     },
     config = function()
+      local env = require 'custom.env'
+
+      local neotest_python = require 'neotest-python' {
+        dap = { justMyCode = false },
+        runner = 'pytest',
+        args = { '-vv', '--tb=short' },
+        python = function()
+          return env.get_python()
+        end,
+      }
+
       local neotest_gtest = require 'neotest-gtest'
       neotest_gtest.setup {
         root = require('neotest.lib').files.match_root_pattern(
@@ -109,12 +121,13 @@ return {
             name:match 'test' ~= nil
             or name:match 'Test' ~= nil
             or name:match '_spec%.' ~= nil
-          ) and (name:match '%.cpp$' or name:match '%.cc$' or name:match '%.cxx$' or name:match '%.cu$') ~= nil
+          ) and (name:match '%.cpp$' or name:match '%.cc$' or name:match '%.cxx$' or name:match '%.mm$') ~= nil
         end,
       }
 
       require('neotest').setup {
         adapters = {
+          neotest_python,
           neotest_gtest,
         },
         quickfix = {
