@@ -120,8 +120,9 @@ def bench_mlx(fn, *args, warmup: int = 10, iters: int = 100, bytes_moved: int | 
 # Run with MTL_CAPTURE_ENABLED=1 (or :MlxMetalCapture / <leader>aG)
 trace_path = "{}"
 mx.metal.start_capture(trace_path)
-{}
-mx.eval({})
+for _ in range(3):  # >=2 evals ensures MLX commits captured Metal command buffers
+    {}
+    mx.eval({})
 mx.synchronize()
 mx.metal.stop_capture()
 print(f"Saved Metal GPU trace to {{trace_path}} (open in Xcode)")

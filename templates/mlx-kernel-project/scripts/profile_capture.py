@@ -29,9 +29,13 @@ def main() -> None:
     mx.synchronize()
 
     mx.metal.start_capture(str(trace_path))
-    y1 = rmsnorm_mlx(x, w)
-    y2 = silu_mul_mlx(gate, up)
-    mx.eval(y1, y2)
+    # Run multiple evals inside the capture scope so MLX rotates onto a captured
+    # Metal command buffer (a single eval can land on a pre-existing uncaptured
+    # command buffer, leaving Xcode with only Memory and no compute dispatches).
+    for _ in range(3):
+        y1 = rmsnorm_mlx(x, w)
+        y2 = silu_mul_mlx(gate, up)
+        mx.eval(y1, y2)
     mx.synchronize()
     mx.metal.stop_capture()
 
