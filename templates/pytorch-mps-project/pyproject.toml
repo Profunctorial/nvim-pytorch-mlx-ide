@@ -1,7 +1,7 @@
 [project]
 name = "__PROJECT_NAME__"
 version = "0.1.0"
-description = "Pure PyTorch Apple Silicon (MPS) training, inference & debugging project"
+description = "Plain PyTorch Apple Silicon (MPS) workspace"
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26.0",
@@ -16,14 +16,8 @@ dev = [
     "ruff>=0.9.0",
 ]
 
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/__PROJECT_NAME__"]
-
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-vv --tb=short"
 
@@ -39,4 +33,4 @@ pythonVersion = "3.12"
 typeCheckingMode = "basic"
 venvPath = "."
 venv = ".venv"
-exclude = [".venv", "build", "dist", "runs", "traces"]
+exclude = [".venv", "build", "dist"]

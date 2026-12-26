@@ -2,11 +2,10 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "PyTorch MPS: Debug Training Loop (scripts/train.py)",
+      "name": "Debug train.py (Apple Silicon MPS)",
       "type": "python",
       "request": "launch",
-      "program": "${workspaceFolder}/scripts/train.py",
-      "args": ["--steps", "20", "--batch-size", "8"],
+      "program": "${workspaceFolder}/train.py",
       "python": "${workspaceFolder}/.venv/bin/python",
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal",
@@ -16,35 +15,7 @@
       }
     },
     {
-      "name": "PyTorch MPS: Debug Training Loop (Autograd Anomaly Detection)",
-      "type": "python",
-      "request": "launch",
-      "program": "${workspaceFolder}/scripts/train.py",
-      "args": ["--steps", "10", "--batch-size", "4", "--detect-anomaly"],
-      "python": "${workspaceFolder}/.venv/bin/python",
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "env": {
-        "PYTORCH_ENABLE_MPS_FALLBACK": "1"
-      }
-    },
-    {
-      "name": "PyTorch MPS: Debug Benchmark (scripts/bench_mps.py)",
-      "type": "python",
-      "request": "launch",
-      "program": "${workspaceFolder}/scripts/bench_mps.py",
-      "args": ["--iters", "10"],
-      "python": "${workspaceFolder}/.venv/bin/python",
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal",
-      "justMyCode": true,
-      "env": {
-        "PYTORCH_ENABLE_MPS_FALLBACK": "1"
-      }
-    },
-    {
-      "name": "PyTorch MPS: Debug Current File",
+      "name": "Debug Current File (Apple Silicon MPS)",
       "type": "python",
       "request": "launch",
       "program": "${file}",
@@ -57,7 +28,7 @@
       }
     },
     {
-      "name": "PyTorch MPS: Debug Pytest Suite",
+      "name": "Debug Pytest",
       "type": "python",
       "request": "launch",
       "module": "pytest",

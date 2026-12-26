@@ -1,22 +1,13 @@
-.PHONY: setup test train bench profile debug-anomaly lint typecheck format
+.PHONY: setup run test lint format typecheck
 
 setup:
 	uv sync
 
+run:
+	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python train.py
+
 test:
 	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run pytest
-
-train:
-	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python scripts/train.py
-
-debug-anomaly:
-	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python scripts/train.py --steps 10 --batch-size 4 --detect-anomaly
-
-bench:
-	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python scripts/bench_mps.py
-
-profile:
-	PYTORCH_ENABLE_MPS_FALLBACK=1 uv run python scripts/bench_mps.py --profile
 
 lint:
 	uv run ruff check .

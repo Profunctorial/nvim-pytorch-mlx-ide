@@ -34,7 +34,7 @@ cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 │   ├── new-pytorch-project                  # CLI scaffolder for pure PyTorch Apple Silicon (MPS) projects
 │   └── new-mlx-project                      # CLI scaffolder for PyTorch + MLX custom Metal kernel projects
 ├── templates/
-│   ├── pytorch-mps-project/                 # Pure PyTorch (MPS) template: Transformer, training, bench, profiler, DAP launch.json
+│   ├── pytorch-mps-project/                 # Plain PyTorch (MPS) workspace: empty train.py, mps_utils.py, Makefile, DAP launch.json
 │   └── mlx-kernel-project/                  # Ready-to-run uv + MLX + PyTorch + .metal kernel template
 ├── config/
 │   ├── .clang-format                        # LLVM-based Metal/C++ format style
@@ -79,18 +79,16 @@ cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 
 ## Starter Project Templates
 
-### 1. Pure PyTorch (Apple Silicon MPS — no MLX or `.metal`)
+### 1. Plain PyTorch (Apple Silicon MPS — no MLX or `.metal`)
 
-Scaffold a standalone PyTorch project accelerated by Apple Silicon's GPU (`torch.device("mps")`), with pre-wired `nvim-dap` / `.vscode/launch.json` debugging, `pytest`, `torch.profiler`, and MPS benchmarks (see **[PYTORCH.md](./PYTORCH.md)** for full docs):
+Scaffold a clean, minimal PyTorch workspace with an empty `train.py`, small Apple Silicon MPS timing/memory helpers (`mps_utils.py`), `Makefile`, `pytest`, and pre-wired `nvim-dap` / `.vscode/launch.json` debugging (see **[PYTORCH.md](./PYTORCH.md)** for full docs):
 
 ```bash
 new-pytorch-project my_pytorch_app --sync
 cd my_pytorch_app
-make test        # Verify MPS availability, MPS vs CPU parity & gradients
-make train       # Run bf16 MPS training loop
-make bench       # Benchmark MPS vs CPU latency & tok/s
-make profile     # Run torch.profiler & export Perfetto JSON trace
-nvim src/my_pytorch_app/model.py
+make test        # Verify Apple Silicon MPS & mps_utils helpers
+make run         # Run train.py with PYTORCH_ENABLE_MPS_FALLBACK=1
+nvim train.py
 ```
 
 ### 2. Custom MLX / Metal Kernel Project

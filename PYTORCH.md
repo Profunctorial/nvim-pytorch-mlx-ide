@@ -1,41 +1,52 @@
 # Pure PyTorch on Apple Silicon (MPS) Guide
 
-This guide covers the **pure PyTorch** workflow in `nvim-pytorch-mlx-ide` — using Apple Silicon's GPU via PyTorch's native **MPS (Metal Performance Shaders)** backend, with **no MLX and no custom `.metal` shaders**.
+This guide covers the **plain PyTorch** workflow in `nvim-pytorch-mlx-ide` — using Apple Silicon's GPU via PyTorch's native **MPS (Metal Performance Shaders)** backend, with **no MLX, no custom `.metal` shaders, and no pre-built model boilerplate**.
 
 ---
 
-## 1. Create a Pure PyTorch MPS Project
+## 1. Create a Plain PyTorch MPS Project
 
 ```bash
 new-pytorch-project ~/Documents/GitHub/my_pytorch_app --sync
 cd ~/Documents/GitHub/my_pytorch_app
-make test     # Verify Apple Silicon MPS, MPS-vs-CPU parity & gradients
-make train    # Run bf16 MPS training loop
-make bench    # Compare MPS vs CPU latency & throughput
-nvim src/my_pytorch_app/model.py
+make test     # Verify Apple Silicon MPS & mps_utils helpers
+make run      # Run train.py with PYTORCH_ENABLE_MPS_FALLBACK=1
+nvim train.py
 ```
 
-`new-pytorch-project` scaffolds:
+`new-pytorch-project` scaffolds a minimal, clean folder:
+- `train.py` — empty starter file ready for your own code
+- `mps_utils.py` — small Apple Silicon MPS helpers (`get_device`, `sync`, `memory_mb`, `empty_cache`, `StepTimer`)
+- `tests/test_mps_utils.py` — sanity test confirming MPS acceleration & logging work
 - `pyproject.toml` — `torch` + `numpy` plus dev tools (`pytest`, `ipython`, `ruff`, `basedpyright`), managed by `uv`
-- `.vscode/launch.json` — preconfigured Neovim DAP (`debugpy`) & VS Code debug targets with `PYTORCH_ENABLE_MPS_FALLBACK=1`
-- `src/<pkg>/device.py` — `get_device()`, `sync_device()`, `empty_cache()`, `memory_stats_mb()`, `autocast_ctx()`
-- `src/<pkg>/model.py` — MPS-accelerated pre-RMSNorm SwiGLU Transformer using `F.scaled_dot_product_attention` + `# %%` REPL cells
-- `scripts/train.py` — Apple Silicon MPS training loop (`AdamW`, cosine LR, grad clipping, `--detect-anomaly`)
-- `scripts/bench_mps.py` — MPS vs CPU benchmark + `--profile` (`torch.profiler` + Perfetto JSON export)
-- `tests/test_model.py` — parametrized `pytest` suite (`fp32`/`fp16`/`bf16`, MPS vs CPU parity, gradient health)
-- `Makefile` — `setup`, `test`, `train`, `bench`, `profile`, `debug-anomaly`, `lint`, `format`, `typecheck`
+- `.vscode/launch.json` — preconfigured Neovim DAP (`debugpy`) & VS Code debug targets (`train.py`, current file, `pytest`) with `PYTORCH_ENABLE_MPS_FALLBACK=1`
+- `Makefile` — `setup`, `run`, `test`, `lint`, `format`, `typecheck`
+
+Add any extra packages anytime with `uv add <pkg>` (e.g. `uv add tiktoken matplotlib`).
 
 ---
 
-## 2. Apple Silicon GPU Acceleration (MPS) Essentials
+## 2. Apple Silicon MPS Utilities (`mps_utils.py`)
 
-| Pattern | Why It Matters on Apple Silicon |
+Import only what you need inside `train.py`:
+
+```python
+from mps_utils import StepTimer, get_device
+
+device = get_device()          # picks "mps" on Apple Silicon, else "cpu"
+timer = StepTimer(device)      # syncs MPS before reading the wall clock
+
+# Inside your training loop:
+timer.log(step=step, loss=loss.item(), tokens=batch_size * seq_len, lr=lr)
+```
+
+| Helper / Pattern | Why It Matters on Apple Silicon |
 |---|---|
-| `device = get_device()` | Picks `torch.device("mps")` automatically when available |
+| `get_device()` | Picks `torch.device("mps")` automatically when available |
 | `PYTORCH_ENABLE_MPS_FALLBACK=1` | Falls back to CPU automatically for rare ops lacking an MPS kernel instead of crashing |
-| `torch.mps.synchronize()` (`sync_device`) | Required before stopping timers — MPS dispatches GPU kernels asynchronously |
-| `torch.autocast("mps", dtype=torch.bfloat16)` | Accelerates matmuls & SDPA on M-series GPUs with better range than `float16` |
-| `torch.mps.current_allocated_memory()` | Tracks live PyTorch tensor memory in unified RAM (`torch.mps.empty_cache()` releases cached blocks) |
+| `sync(device)` (`torch.mps.synchronize()`) | Required before stopping timers — MPS dispatches GPU work asynchronously |
+| `memory_mb(device)` / `empty_cache(device)` | Tracks live PyTorch GPU memory (`torch.mps.current_allocated_memory()`) and frees cached blocks |
+| `StepTimer(device)` | Combines `sync`, elapsed ms, `tok/s`, and MiB memory into one clean log call |
 
 ---
 
@@ -57,11 +68,10 @@ nvim src/my_pytorch_app/model.py
 
 ## 4. Running & Interactive `# %%` REPL
 
-- **Run current file**: `<F7>` or `<Space>bP` runs the open `.py` file via `.venv` in Overseer (or `<Space>bm` / `<Space>bM` to pick `Makefile` targets like `train`, `bench`, `profile`).
+- **Run current file**: `<F7>` or `<Space>bP` runs the open `.py` file via `.venv` in Overseer (or `<Space>bm` / `<Space>bM` to run `Makefile` targets).
 - **Interactive IPython REPL (`iron.nvim`)**:
   - `<Space>rr` — toggle IPython REPL split using your `.venv`.
-  - `<Space>rc` — send the current `# %%` cell (try it in `model.py`).
-  - `<Space>rn` — send cell and jump to the next cell.
+  - `<Space>rc` — send the current `# %%` cell · `<Space>rn` — send cell and move to next.
   - `<Space>rv` — send visual selection · `<Space>rf` — send whole file · `<Space>rR` — restart REPL.
 
 ---
@@ -81,12 +91,10 @@ nvim src/my_pytorch_app/model.py
 
 ### Launch Targets (via `<F5>`)
 Every `new-pytorch-project` includes `.vscode/launch.json`, so `<F5>` offers:
-1. **PyTorch MPS: Debug Training Loop (`scripts/train.py`)**
-2. **PyTorch MPS: Debug Training Loop (Autograd Anomaly Detection)** (`--detect-anomaly`)
-3. **PyTorch MPS: Debug Benchmark (`scripts/bench_mps.py`)**
-4. **PyTorch MPS: Debug Current File** (with `PYTORCH_ENABLE_MPS_FALLBACK=1`)
-5. **PyTorch MPS: Debug Pytest Suite**
-6. Plus built-in `nvim-dap` configs including *Step Into PyTorch Internals* (`justMyCode = false`).
+1. **Debug `train.py` (Apple Silicon MPS)**
+2. **Debug Current File (Apple Silicon MPS)**
+3. **Debug Pytest**
+4. Plus built-in `nvim-dap` configs including *Step Into PyTorch Internals* (`justMyCode = false`).
 
 ### Inspecting Live Tensors & Controlling MPS Env
 - `<Space>du` — toggle DAP UI (Scopes, Watches, Call Stack, Breakpoints, REPL, Console).
@@ -98,36 +106,31 @@ Every `new-pytorch-project` includes `.vscode/launch.json`, so `<F5>` offers:
 - `<Space>dv` — toggle inline virtual text values next to variables while stepping.
 - `<Space>dP` (`:DapMpsFallback`) — toggle `PYTORCH_ENABLE_MPS_FALLBACK=1` for ad-hoc DAP sessions.
 - `<Space>dE` (`:DapEnv`) — set any custom env vars (e.g. `PYTORCH_MPS_HIGH_WATERMARK_RATIO=0.0`).
-- **NaN / Inf gradient debugging**: run `make debug-anomaly` or pick the *Autograd Anomaly Detection* launch config in `<F5>` — PyTorch will pinpoint the exact forward op that produced an invalid gradient during `.backward()`.
+- **NaN / Inf gradient debugging**: add `torch.autograd.set_detect_anomaly(True)` temporarily to pinpoint the exact forward op that produced an invalid gradient during `.backward()`.
 
 ---
 
 ## 6. Unit Testing & Debugging Tests (`neotest-python`)
 
-Open `tests/test_model.py`:
 - `<Space>nr` — run the nearest `pytest` function under your cursor.
 - `<Space>nf` — run all tests in the file.
-- `<Space>nd` (or `<Space>dm`) — **debug the nearest test** under your cursor with `debugpy` (stops on any `<F9>` breakpoint inside the test or inside `src/`!).
+- `<Space>nd` (or `<Space>dm`) — **debug the nearest test** under your cursor with `debugpy` (stops on any `<F9>` breakpoint).
 - `<Space>ns` — toggle test summary tree · `<Space>no` — open failure output popup · `<Space>nw` — auto-rerun on save · `]n` / `[n` — jump between failures.
 
 ---
 
 ## 7. Profiling PyTorch on Apple Silicon
 
-1. **`torch.profiler` + Perfetto timeline**:
-   - Run `make profile` (or `uv run python scripts/bench_mps.py --profile`).
-   - Prints top ops sorted by CPU time and writes `traces/pytorch_mps_profile.json` (load in [ui.perfetto.dev](https://ui.perfetto.dev)).
-2. **Python `py-spy` / `cProfile`**:
-   - Open `scripts/train.py` or `scripts/bench_mps.py` and press `<Space>aP` (`:PyTorchProfile`).
-3. **Apple Instruments (GPU & CPU hardware timeline)**:
-   - Press `<Space>aI` (`:InstrumentsProfile`) to record a **Metal System Trace** (shows PyTorch's MPS GPU kernels executing on Apple Silicon) or `:InstrumentsProfile Time Profiler` and open it directly in **Instruments.app**.
+1. **Python `py-spy` / `cProfile`**: Press `<Space>aP` (`:PyTorchProfile`) on `train.py` (or any `.py` script).
+2. **`torch.profiler`**: Type the `torchprof` snippet in Insert mode to drop in a `torch.profiler.profile(...)` block.
+3. **Apple Instruments (GPU & CPU hardware timeline)**: Press `<Space>aI` (`:InstrumentsProfile`) to record a **Metal System Trace** (shows PyTorch's MPS GPU kernels on Apple Silicon) or `:InstrumentsProfile Time Profiler` and open it directly in **Instruments.app**.
 
 ---
 
 ## 8. Useful PyTorch Snippets (Insert Mode)
 
 Type the trigger and press `<CR>` or `<Tab>`:
-- `torchmps` — Apple Silicon MPS / CUDA / CPU device selector + `sync_device`
+- `torchmps` — Apple Silicon MPS / CUDA / CPU device selector + sync
 - `torchbench` — `@torch.inference_mode()` timing loop with `torch.mps.synchronize()`
 - `torchprof` — `torch.profiler.profile(...)` summary table
 - `nnmod` — `nn.Module` boilerplate
