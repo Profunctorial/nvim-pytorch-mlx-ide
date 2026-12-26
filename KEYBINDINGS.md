@@ -82,7 +82,7 @@ Press `<Space>` and pause briefly to browse groups via **which-key**, or `<leade
 | `n` | `<F9>` / `<leader>dB` / `<leader>dl` / `<leader>dC` | Persistent Breakpoint / Conditional / Logpoint / Clear All |
 | `n` | `<leader>du` / `<leader>dv` / `<leader>de` / `<leader>dp` | Toggle DAP UI / Virtual Text / Eval Expression (inspect tensors) / Hover |
 | `n` | `<leader>dm` / `<leader>dK` | Debug nearest `pytest` method / class (`dap-python`) |
-| `n` | `<leader>dM` / `<leader>dE` / `<leader>dD` | Toggle Metal Validation & MLX Debug Env / Custom DAP Env / Disassembly View |
+| `n` | `<leader>dP` / `<leader>dM` / `<leader>dE` / `<leader>dD` | Toggle PyTorch MPS Fallback (`:DapMpsFallback`) / Toggle Metal Validation & MLX Debug / Custom DAP Env / Disassembly View |
 | `n` | `<leader>dJ` / `<leader>dr` / `<leader>dR` / `<leader>dx` | Load `.vscode/launch.json` / Run to Cursor / Restart / Terminate |
 
 ---

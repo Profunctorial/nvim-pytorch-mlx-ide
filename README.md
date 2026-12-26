@@ -15,7 +15,7 @@ cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 
 `install.sh` automatically:
 1. Installs CLI tools via Homebrew (`neovim`, `ripgrep`, `fd`, `tree-sitter-cli`, `cmake`, `ninja`, `clang-format`, `ruff`, `basedpyright`, `bear`, `taplo`, `uv`).
-2. Symlinks `nvim/` → `~/.config/nvim`, `config/clangd/metal_shim/` → `~/.config/clangd/metal_shim`, `config/.clang-format` → `~/.clang-format`, `config/.clang-tidy` → `~/.clang-tidy`, and `scripts/new-mlx-project` → `~/.local/bin/new-mlx-project`.
+2. Symlinks `nvim/` → `~/.config/nvim`, `config/clangd/metal_shim/` → `~/.config/clangd/metal_shim`, `config/.clang-format` → `~/.clang-format`, `config/.clang-tidy` → `~/.clang-tidy`, `scripts/new-pytorch-project` → `~/.local/bin/new-pytorch-project`, and `scripts/new-mlx-project` → `~/.local/bin/new-mlx-project`.
 3. Auto-detects your macOS SDK (`xcrun --show-sdk-path`) and renders `~/.config/clangd/config.yaml` with the verified **Metal Shading Language clangd compatibility shim** (zero false errors on `.metal` files!).
 4. Optionally installs JetBrainsMono Nerd Font (`--skip-font` to skip).
 5. Headlessly syncs `lazy.nvim` plugins, Treesitter grammars (`python`, `cpp`, `llvm`, `objc`, `toml`, ...), and Mason tools (`basedpyright`, `ruff`, `debugpy`, `codelldb`, `lua-language-server`, `neocmakelsp`, `stylua`, `taplo`).
@@ -29,9 +29,12 @@ cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 .
 ├── install.sh                               # One-command macOS Apple Silicon installer
 ├── KEYBINDINGS.md                           # Complete keybinding & custom command reference
+├── PYTORCH.md                               # Pure PyTorch Apple Silicon (MPS) workflow, debugging & profiling guide
 ├── scripts/
-│   └── new-mlx-project                      # CLI scaffolder for PyTorch + MLX Metal kernel projects
+│   ├── new-pytorch-project                  # CLI scaffolder for pure PyTorch Apple Silicon (MPS) projects
+│   └── new-mlx-project                      # CLI scaffolder for PyTorch + MLX custom Metal kernel projects
 ├── templates/
+│   ├── pytorch-mps-project/                 # Pure PyTorch (MPS) template: Transformer, training, bench, profiler, DAP launch.json
 │   └── mlx-kernel-project/                  # Ready-to-run uv + MLX + PyTorch + .metal kernel template
 ├── config/
 │   ├── .clang-format                        # LLVM-based Metal/C++ format style
@@ -74,9 +77,25 @@ cd ~/Documents/GitHub/nvim-pytorch-mlx-ide
 
 ---
 
-## Starter MLX / PyTorch Kernel Project
+## Starter Project Templates
 
-Scaffold a new custom kernel project anywhere:
+### 1. Pure PyTorch (Apple Silicon MPS — no MLX or `.metal`)
+
+Scaffold a standalone PyTorch project accelerated by Apple Silicon's GPU (`torch.device("mps")`), with pre-wired `nvim-dap` / `.vscode/launch.json` debugging, `pytest`, `torch.profiler`, and MPS benchmarks (see **[PYTORCH.md](./PYTORCH.md)** for full docs):
+
+```bash
+new-pytorch-project my_pytorch_app --sync
+cd my_pytorch_app
+make test        # Verify MPS availability, MPS vs CPU parity & gradients
+make train       # Run bf16 MPS training loop
+make bench       # Benchmark MPS vs CPU latency & tok/s
+make profile     # Run torch.profiler & export Perfetto JSON trace
+nvim src/my_pytorch_app/model.py
+```
+
+### 2. Custom MLX / Metal Kernel Project
+
+Scaffold a custom Metal kernel + MLX project (with PyTorch MPS cross-checking):
 
 ```bash
 new-mlx-project my_kernel --sync
@@ -105,6 +124,6 @@ nvim src/my_kernel/kernels.py
 | **Run, Build & Tests** | `<F7>` / `<leader>bP` / `<leader>bm` | **Smart Action** (MetalCheck / Python / Make / CMake) / Run Python / Make |
 | | `<leader>nr` / `<leader>nf` / `<leader>nd` / `<leader>ns` | **Neotest**: Run Nearest / Run File / Debug Test / Summary Tree |
 | **Debugging** | `<F5>` / `<F10>` / `<F11>` / `<F12>` / `<F9>` | Start/Continue / Step Over / Into / Out / Persistent Breakpoint |
-| | `<leader>du` / `<leader>de` / `<leader>dM` / `<leader>dE` | DAP UI / Eval Tensor Expr / Toggle Metal Validation Env / Custom Env |
+| | `<leader>du` / `<leader>de` / `<leader>dP` / `<leader>dM` / `<leader>dE` | DAP UI / Eval Tensor Expr / Toggle MPS Fallback / Toggle Metal Validation / Custom Env |
 | **Search & Navigation** | `<leader>sf` / `<leader>sg` / `<leader>sR` / `\` | Find Files / Live Grep / Workspace Search & Replace / File Explorer |
 | | `gd` / `gr` / `K` / `gra` / `grn` / `<leader>cD` | Definition / References / Hover / Code Action / Rename / Docstring |

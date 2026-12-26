@@ -94,6 +94,7 @@ return {
       { '<leader>dD', '<cmd>DapDisasm<cr>', desc = '[D]ebug: Toggle [D]isassembly View' },
       { '<leader>dE', '<cmd>DapEnv<cr>', desc = '[D]ebug: Set/Toggle [E]nv Vars (Metal/MPS)' },
       { '<leader>dM', '<cmd>DapMetalDebug<cr>', desc = '[D]ebug: Toggle [M]etal Validation & MLX Debug Env' },
+      { '<leader>dP', '<cmd>DapMpsFallback<cr>', desc = '[D]ebug: Toggle [P]yTorch MPS Fallback Env' },
       { '<leader>dJ', '<cmd>DapLoadLaunchJson<cr>', desc = '[D]ebug: Load .vscode/launch.[J]son' },
       { '<leader>dr', function() require('dap').run_to_cursor() end, desc = '[D]ebug: [R]un to Cursor' },
       { '<leader>dR', function() require('dap').restart() end, desc = '[D]ebug: [R]estart' },
@@ -311,6 +312,9 @@ return {
       end
       dap_python.setup(debugpy_python)
       dap_python.test_runner = 'pytest'
+      dap_python.resolve_python = function()
+        return env.get_python()
+      end
 
       dap.configurations.python = {
         {

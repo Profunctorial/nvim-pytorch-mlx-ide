@@ -108,8 +108,9 @@ install_target "$REPO_DIR/nvim" "$HOME/.config/nvim"
 install_target "$REPO_DIR/config/.clang-tidy" "$HOME/.clang-tidy"
 install_target "$REPO_DIR/config/.clang-format" "$HOME/.clang-format"
 install_target "$REPO_DIR/config/clangd/metal_shim" "$HOME/.config/clangd/metal_shim"
-chmod +x "$REPO_DIR/scripts/new-mlx-project"
+chmod +x "$REPO_DIR/scripts/new-mlx-project" "$REPO_DIR/scripts/new-pytorch-project"
 install_target "$REPO_DIR/scripts/new-mlx-project" "$HOME/.local/bin/new-mlx-project"
+install_target "$REPO_DIR/scripts/new-pytorch-project" "$HOME/.local/bin/new-pytorch-project"
 
 # 3. Render ~/.config/clangd/config.yaml with detected macOS SDK & Metal shim path
 MACOS_SDK="$(xcrun --show-sdk-path 2>/dev/null || echo "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk")"
@@ -150,4 +151,4 @@ if [[ "$SKIP_SYNC" == false ]]; then
   fi
 fi
 
-log "Done! Ensure ~/.local/bin is in your PATH, then run 'nvim' or 'new-mlx-project my_kernel --sync'."
+log "Done! Ensure ~/.local/bin is in your PATH, then run 'nvim', 'new-pytorch-project my_app --sync', or 'new-mlx-project my_kernel --sync'."

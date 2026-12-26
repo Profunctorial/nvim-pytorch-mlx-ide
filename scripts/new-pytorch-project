@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Resolve real repo directory even when invoked via symlink in ~/.local/bin (macOS BSD compatible)
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  DIR="$(cd -P "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
+done
+REPO_DIR="$(cd -P "$(dirname "$SOURCE")/.." && pwd)"
+TEMPLATE_DIR="$REPO_DIR/templates/pytorch-mps-project"
+
+INIT_GIT=true
+SYNC_UV=false
+
+usage() {
+  cat <<'EOF'
+Usage: new-pytorch-project [options] <project-name-or-path>
+
+Scaffold a pure PyTorch Apple Silicon (MPS) project with no MLX or custom Metal
+shaders, pre-configured for Neovim (uv, torch, pytest, ruff, basedpyright,
+.vscode/launch.json for nvim-dap/debugpy, MPS training/benchmark/profiler scripts).
+
+Options:
+  --sync      Run `uv sync` immediately to create .venv and install torch, pytest, ruff, basedpyright
+  --no-git    Skip `git init`
+  -h, --help  Show this help message
+
+Examples:
+  new-pytorch-project my_transformer
+  new-pytorch-project --sync ~/Documents/GitHub/pytorch-mps-lab
+EOF
+}
+
+TARGET=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --sync) SYNC_UV=true; shift ;;
+    --no-git) INIT_GIT=false; shift ;;
+    -h|--help) usage; exit 0 ;;
+    -*) echo "Unknown option: $1" >&2; usage; exit 1 ;;
+    *) TARGET="$1"; shift ;;
+  esac
+done
+
+if [[ -z "$TARGET" ]]; then
+  usage >&2
+  exit 1
+fi
+
+if [[ -e "$TARGET" ]]; then
+  echo "Error: destination '$TARGET' already exists." >&2
+  exit 1
+fi
+
+PROJECT_NAME="$(basename "$TARGET" | tr '[:upper:]-' '[:lower:]_' | tr -c '[:alnum:]_' '_' | sed 's/^_*//; s/_*$//')"
+if [[ -z "$PROJECT_NAME" ]]; then
+  PROJECT_NAME="pytorch_mps_app"
+fi
+
+mkdir -p "$TARGET"
+cp -R "$TEMPLATE_DIR/." "$TARGET/"
+
+# Rename package directory
+mv "$TARGET/src/__PROJECT_NAME__" "$TARGET/src/${PROJECT_NAME}"
+
+# Replace __PROJECT_NAME__ placeholder across template files (portable macOS/Linux via python3)
+python3 - "$TARGET" "$PROJECT_NAME" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+name = sys.argv[2]
+for p in root.rglob("*"):
+    if p.is_file():
+        try:
+            text = p.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if "__PROJECT_NAME__" in text:
+            p.write_text(text.replace("__PROJECT_NAME__", name), encoding="utf-8")
+PY
+
+if [[ "$INIT_GIT" == true ]] && command -v git >/dev/null 2>&1; then
+  git -C "$TARGET" init -b main -q
+fi
+
+if [[ "$SYNC_UV" == true ]] && command -v uv >/dev/null 2>&1; then
+  (cd "$TARGET" && uv sync)
+fi
+
+printf '\033[1;36mCreated pure PyTorch (Apple Silicon MPS) project:\033[0m %s (package: %s)\n' "$TARGET" "$PROJECT_NAME"
+echo "Next steps:"
+echo "  cd $TARGET"
+if [[ "$SYNC_UV" == false ]]; then
+  echo "  uv sync"
+fi
+echo "  make test"
+echo "  make train"
+echo "  nvim src/${PROJECT_NAME}/model.py"
